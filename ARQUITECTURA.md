@@ -10,7 +10,7 @@ indica los ficheros donde está la implementación.
 
 IronRook es una **PWA offline-first**: una web estática (HTML + JS + CSS) que el navegador instala
 como app. Los datos se guardan en **IndexedDB**, dentro del propio móvil, y solo se sale a Internet
-para tres cosas opcionales: la IA (Gemini, Groq u Ollama), OpenFoodFacts y PocketBase.
+para cuatro cosas opcionales: la IA (Gemini, Groq u Ollama), OpenFoodFacts, PocketBase y Engels.
 
 | Pieza | Elección | Motivo |
 |---|---|---|
@@ -63,6 +63,7 @@ ironrook/
     │   ├── openFoodFacts.ts   traduce la respuesta de OpenFoodFacts a un alimento
     │   ├── csv.ts, exportCsv.ts   exportación CSV
     │   ├── merge.ts, pbId.ts  fusión last-write-wins e ids para PocketBase
+    │   ├── engels.ts          resumen que recibe Engels y validación de su dirección y token
     │   └── dates.ts, id.ts    fechas locales y generación de ids
     │
     ├── data/                  PERSISTENCIA Y DATOS DE REFERENCIA
@@ -81,13 +82,15 @@ ironrook/
     │   ├── barcode.ts         cámara → código (BarcodeDetector nativo o ZXing)
     │   ├── image.ts           comprime la foto a ≤1024 px JPEG y la pasa a base64
     │   ├── pocketbase.ts      login y sincronización
+    │   ├── engels.ts          envío del resumen del entreno y reintento de la cola
     │   └── settings.ts        claves y URLs en localStorage
     │
     ├── state/                 PEGAMENTO ENTRE DATOS Y REACT
     │   ├── AppData.tsx        abre la BD de la persona activa, siembra y expone repo/perfil/personas/avisos
     │   ├── RestTimer.tsx      temporizador de descanso global
     │   ├── useDaySummary.ts   comidas + entrenos + objetivo dinámico de un día
-    │   └── useAISettings.ts   configuración de IA reactiva
+    │   ├── useAISettings.ts   configuración de IA reactiva
+    │   └── useEngels.ts       configuración de Engels y cuándo se reintenta
     │
     ├── features/              PANTALLAS (una carpeta por pestaña)
     │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos
@@ -95,7 +98,7 @@ ironrook/
     │   ├── nutrition/         favoritos, foto, código de barras, etiqueta, texto
     │   ├── coach/             chat y consultas rápidas
     │   ├── progress/          gráficas y récords
-    │   └── settings/          perfil, IA, copias de seguridad, sincronización
+    │   └── settings/          perfil, IA, Engels, copias de seguridad, sincronización
     │
     ├── ui/                    componentes genéricos (Sheet, gráficas, iconos, Markdown)
     └── styles/global.css      tokens de diseño y piezas base
@@ -282,7 +285,7 @@ IndexedDB es una base de datos clave-valor transaccional del navegador. Cada "ta
  chat              id                —              conversación con el coach
  templates         id                —              rutinas del usuario (v2)
  customExercises   id                —              ejercicios creados por el usuario (v3)
- meta              (clave externa)   —              perfil · entreno activo · marcas de sincronización
+ meta              (clave externa)   —              perfil · entreno activo · marcas de sincronización · cola de Engels
 ```
 
 **Varias personas** (`data/people.ts`). Cada una tiene su propia base con este mismo esquema: la primera
@@ -307,7 +310,7 @@ dispositivos que ya tienen datos abrieran una base vacía.
   funcionando.
 - **Datos de ejemplo**: llevan `demo: true`. "Quitar los datos de ejemplo" recorre los stores con un
   cursor y borra solo esos registros. En una instalación nueva no se crean.
-- **Fuera de IndexedDB**: las claves de API y URLs (`localStorage`, `services/settings.ts`). Por eso
+- **Fuera de IndexedDB**: las claves de API y URLs (`localStorage`, `services/settings.ts` y `services/engels.ts`). Por eso
   nunca acaban en una copia de seguridad exportada.
 - **Almacenamiento persistente**: `main.tsx` llama a `navigator.storage.persist()`. Es una petición,
   no una garantía: el navegador puede rechazarla, y Safari puede borrar datos de sitios sin uso. La
@@ -534,8 +537,8 @@ npm run test:watch  # modo vigilancia mientras se programa
 |---|---|
 | `tests/core/` | Atwater y escalado, Epley y récords, objetivo dinámico, EMA y pendiente, volumen por semana ISO, esquemas zod y `extractJson`, parser de texto, sesiones, coach, cumplimiento, CSV, fusión LWW, códigos de rutina y ejercicios propios |
 | `tests/data/` | Repositorio contra IndexedDB simulada: siembra, índices, copias, reinicio, plantillas y ejercicios propios |
-| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa |
-| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado y cambio de persona en la app completa |
+| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa; envío, cola y reintento de Engels |
+| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado, y cambio de persona y conexión con Engels en la app completa |
 | `tests/editor.test.tsx`, `tests/createExercise.test.tsx` | Pantallas: crear y editar rutinas, crear un ejercicio desde el selector |
 
 ---
@@ -598,3 +601,54 @@ abrirse desde el propio servidor.
 - **Ejercicios propios**: se pueden crear, pero todavía no editar ni borrar desde la app.
 - **Estimación visual de raciones**: la IA acierta el tipo de alimento mucho mejor que los gramos,
   por eso existe la pantalla de revisión con deslizadores.
+
+---
+
+## 12. Engels (opcional)
+
+Engels es un asistente externo. En Ajustes → Conectar con Engels se guardan la dirección, el token y si está
+encendido (apagado por defecto). Al terminar un entreno, la app hace esta petición a la dirección **tal cual
+se ha escrito**, sin añadirle nada:
+
+```
+POST <dirección>
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "fecha": "2026-12-24", "tipo": "asaltos", "series": 6, "duracionMin": 47 }
+```
+
+| Campo | Contenido |
+|---|---|
+| `fecha` | día del entreno, hora local |
+| `tipo` | `pesas`, `asaltos`, `tiempo`, `cardio`, o `mixto` si hay ejercicios de varias clases |
+| `series` | series marcadas como hechas |
+| `duracionMin` | minutos desde que se empieza hasta «Terminar» |
+
+No sale nada más: ni el nombre de la rutina (es texto libre), ni los ejercicios, ni los pesos. El resumen se
+construye campo a campo en `core/engels.ts` y un test falla si aparece uno de más.
+
+**Qué tiene que hacer Engels:**
+
+- Contestar con cualquier código 2xx cuando lo haya guardado. Lo demás, redirecciones incluidas, cuenta como fallo.
+- Aceptar CORS, porque la petición sale de un navegador: responder al `OPTIONS` previo sin pedir token, con
+  `Access-Control-Allow-Origin: <origen de la app>`, `Access-Control-Allow-Methods: POST` y
+  `Access-Control-Allow-Headers: authorization, content-type`. El primero va también en la respuesta al `POST`.
+- Ir por HTTPS si la app va por HTTPS. El navegador solo hace excepción con `localhost`.
+
+**Cola.**
+
+```
+ Terminar ──► repo.saveWorkout() ──► repo.queueForEngels(id) ──► flushEngels()
+                                     meta/engelsQueue                │
+                                            ▲                        ├─ 2xx ──► sale de la cola
+                                            └──── se queda ◄─────────┴─ fallo (red, 15 s sin respuesta, no 2xx)
+```
+
+- Guarda solo los ids; el resumen se calcula al enviar. Un entreno borrado mientras espera ya no se envía.
+- Se reintenta al abrir la app, al volver a ella, al recuperar la conexión, cada 5 minutos con la app abierta, al
+  guardar la conexión y con «Reintentar ahora». Con la app cerrada no hay reintentos.
+- Va del más antiguo al más nuevo y para en el primer fallo. No caduca.
+- Si está apagado no se encola nada nuevo; lo que ya esperaba se conserva y sale al volver a encenderlo.
+- Si Engels guarda el resumen pero la respuesta se pierde, lo recibirá **dos veces**: desde la app no se distingue.
+- Solo se envían los entrenos de la primera persona, igual que con PocketBase: el resumen no dice de quién es.

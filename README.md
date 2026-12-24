@@ -23,6 +23,8 @@ mi familia, así que cada persona crea sus rutinas y tiene sus propios datos.
 - **Varias personas.** En el mismo dispositivo, cada una con sus rutinas, entrenos, comidas y
   objetivos. Se cambia con el botón redondo de arriba. No hay contraseñas.
 
+- **Engels, si quieres.** Puede avisar a un asistente tuyo cada vez que terminas un entreno. Viene apagado.
+
 Los ejercicios que no estén en el catálogo se crean desde el propio selector.
 
 ## Usarla en el móvil
@@ -39,6 +41,13 @@ Sin configurar nada, la app usa un modo local (el texto libre se interpreta con 
 responde con plantillas; para las fotos te deja escribir los valores a mano). Si quieres IA de verdad, crea una clave gratuita de Gemini en
 <https://aistudio.google.com/apikey> y pégala en **Ajustes → Inteligencia artificial**. La clave
 se guarda solo en tu navegador. También funciona con Groq y con Ollama en local.
+
+### Conectar con Engels
+
+En **Ajustes → Conectar con Engels** pones la dirección y el token de tu asistente y lo enciendes. Al
+terminar un entreno recibe solo la fecha, el tipo, las series hechas y los minutos: nunca fotos, comidas,
+peso ni nombres. Si no contesta, el envío espera en el móvil y se reintenta solo mientras la app esté
+abierta. Lo que Engels tiene que aceptar está en la sección 12 de [`ARQUITECTURA.md`](./ARQUITECTURA.md).
 
 ## Desarrollo
 

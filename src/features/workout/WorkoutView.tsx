@@ -11,6 +11,7 @@ import { personalRecords, previousSets } from '../../core/volume';
 import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import { useAppData, useLoad } from '../../state/AppData';
 import { useRestTimer } from '../../state/RestTimer';
+import { useEngels } from '../../state/useEngels';
 import { useToday } from '../../state/useToday';
 import { ActionSheet } from '../../ui/ActionSheet';
 import { useConfirm } from '../../ui/Confirm';
@@ -155,6 +156,7 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
   const { repo, profile, invalidate, toast } = useAppData();
   const confirm = useConfirm();
   const timer = useRestTimer();
+  const { workoutFinished } = useEngels();
   const createExercise = useCreateExercise();
   const history = useLoad((r) => r.allWorkouts(), []) ?? NO_WORKOUTS;
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'swap'; index: number } | null>(null);
@@ -324,6 +326,10 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
     await repo.saveWorkout(final);
     close();
     invalidate();
+    // Sin esperar: el entreno ya está guardado, conteste Engels o no.
+    void workoutFinished(final.id).then((r) => {
+      if (r?.error) toast('Engels no ha recibido el resumen. Se reintentará solo.', 'warn');
+    });
     const d = dailyTargets(profile, await repo.workoutsOn(final.date), EXERCISE_MAP);
     toast(`Entreno guardado · ${workoutSummary(final)}`, 'success');
     if (d.bonusKcal > 0) toast(`Pierna intensa: hoy tu objetivo sube ${d.bonusKcal} kcal`, 'info');

@@ -7,6 +7,7 @@ import { SettingsView } from './features/settings/SettingsView';
 import { RestTimerDock } from './features/workout/RestTimerDock';
 import { WorkoutView } from './features/workout/WorkoutView';
 import { useAppData } from './state/AppData';
+import { useEngelsRetry } from './state/useEngels';
 import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconSpark } from './ui/icons';
 
 type Tab = 'workout' | 'nutrition' | 'coach' | 'progress';
@@ -33,6 +34,7 @@ function navigate(route: Route) {
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
   const { person } = useAppData();
+  useEngelsRetry();
   const [choosing, setChoosing] = useState(false);
   const [lastTab, setLastTab] = useState<Tab>('workout');
 
