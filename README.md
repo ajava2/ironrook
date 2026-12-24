@@ -9,19 +9,26 @@ mi familia, así que cada persona crea sus rutinas y tiene sus propios datos.
 
 ## Qué hace
 
+- **Hoy.** La portada: calorías que quedan, la rutina que toca, los días que has entrenado esta semana y tu
+  peso.
 - **Entreno.** Creas las rutinas que quieras, con el nombre y los ejercicios que quieras, las
   duplicas, las ordenas y las compartes con un código que se pega en otro móvil. Cada ejercicio va
   por peso y repeticiones, por asaltos (boxeo, comba), por tiempo (planchas) o es cardio. Los
   asaltos tienen un reloj a pantalla completa que avisa y los marca solo. Mientras entrenas ves lo que
-  hiciste la última vez, tienes temporizador de descanso y la app te avisa de récords personales.
-- **Nutrición.** Comidas favoritas en un toque, texto libre ("120 g de arroz"), código de barras,
-  etiquetas y foto del plato. Tiene un objetivo de calorías y macros que, si quieres,
-  sube los días de pierna.
+  hiciste la última vez, tienes temporizador de descanso y la app te avisa de récords personales. Las
+  series pueden ser de calentamiento (no cuentan para marcas ni volumen), al fallo o dropset. Al acabar hay
+  un resumen, y un entreno guardado se puede corregir, repetir o convertir en rutina.
+- **Nutrición.** Desayuno, comida, picoteo y cena, con sus calorías. Se añade buscando el alimento por su
+  nombre (los comunes van dentro de la app; los de supermercado salen de OpenFoodFacts), con texto libre
+  ("120 g de arroz"), código de barras, etiqueta o foto del plato, y se puede corregir después. El objetivo de
+  calorías y macros lo calcula la app con tus datos o lo pones tú, y puede subir los días de pierna.
 - **Coach.** Un chat que conoce lo que has comido y entrenado ese día.
-- **Progreso.** Peso con línea de tendencia, cumplimiento de calorías, series por músculo, minutos de
-  boxeo y cardio, y 1RM estimado.
+- **Progreso.** Peso con línea de tendencia, cumplimiento de calorías, calendario de entrenos, series por
+  músculo, minutos de boxeo y cardio, y 1RM estimado. Cada ejercicio tiene su historial.
 - **Varias personas.** En el mismo dispositivo, cada una con sus rutinas, entrenos, comidas y
   objetivos. Se cambia con el botón redondo de arriba. No hay contraseñas.
+
+- **Engels, si quieres.** Puede avisar a un asistente tuyo cada vez que terminas un entreno. Viene apagado.
 
 Los ejercicios que no estén en el catálogo se crean desde el propio selector.
 
@@ -39,6 +46,13 @@ Sin configurar nada, la app usa un modo local (el texto libre se interpreta con 
 responde con plantillas; para las fotos te deja escribir los valores a mano). Si quieres IA de verdad, crea una clave gratuita de Gemini en
 <https://aistudio.google.com/apikey> y pégala en **Ajustes → Inteligencia artificial**. La clave
 se guarda solo en tu navegador. También funciona con Groq y con Ollama en local.
+
+### Conectar con Engels
+
+En **Ajustes → Conectar con Engels** pones la dirección y el token de tu asistente y lo enciendes. Al
+terminar un entreno recibe solo la fecha, el tipo, las series hechas y los minutos: nunca fotos, comidas,
+peso ni nombres. Si no contesta, el envío espera en el móvil y se reintenta solo mientras la app esté
+abierta. Lo que Engels tiene que aceptar está en la sección 12 de [`ARQUITECTURA.md`](./ARQUITECTURA.md).
 
 ## Desarrollo
 

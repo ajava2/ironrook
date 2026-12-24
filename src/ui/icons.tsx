@@ -17,6 +17,11 @@ function base({ size = 22, ...rest }: IconProps): SVGProps<SVGSVGElement> {
   };
 }
 
+export const IconHome = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20.5V14h5v6.5" />
+  </svg>
+);
 export const IconDumbbell = (p: IconProps) => (
   <svg {...base(p)}>
     <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />

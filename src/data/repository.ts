@@ -21,6 +21,7 @@ const META = {
   activeWorkout: 'activeWorkout',
   seeded: 'seeded',
   lastSync: 'lastSync',
+  engelsQueue: 'engelsQueue',
 } as const;
 
 export type SyncedStore = 'workouts' | 'meals' | 'weights' | 'foods' | 'favorites';
@@ -130,6 +131,10 @@ export class Repository {
 
   workoutsBetween(from: ISODate, to: ISODate): Promise<Workout[]> {
     return this.db.getAllFromIndex('workouts', 'by_date', IDBKeyRange.bound(from, to));
+  }
+
+  getWorkout(id: string): Promise<Workout | undefined> {
+    return this.db.get('workouts', id);
   }
 
   async saveWorkout(w: Workout): Promise<void> {
@@ -270,6 +275,29 @@ export class Repository {
   async rawPutMany(store: SyncedStore, items: readonly unknown[]): Promise<void> {
     const tx = this.db.transaction(store, 'readwrite');
     await Promise.all(items.map((i) => tx.store.put(i as never)));
+    await tx.done;
+  }
+
+  /* ---------- Cola de envíos a Engels ---------- */
+
+  /** Ids de los entrenos por enviar, del más antiguo al más nuevo. No entra en las copias. */
+  async engelsQueue(): Promise<string[]> {
+    return ((await this.db.get('meta', META.engelsQueue)) as string[] | undefined) ?? [];
+  }
+
+  queueForEngels(id: string): Promise<void> {
+    return this.updateEngelsQueue((q) => (q.includes(id) ? q : [...q, id]));
+  }
+
+  unqueueForEngels(id: string): Promise<void> {
+    return this.updateEngelsQueue((q) => q.filter((x) => x !== id));
+  }
+
+  /** Leer y escribir en la misma transacción: terminar un entreno mientras se envía otro no pisa la cola. */
+  private async updateEngelsQueue(fn: (queue: string[]) => string[]): Promise<void> {
+    const tx = this.db.transaction('meta', 'readwrite');
+    const queue = ((await tx.store.get(META.engelsQueue)) as string[] | undefined) ?? [];
+    await tx.store.put(fn(queue), META.engelsQueue);
     await tx.done;
   }
 

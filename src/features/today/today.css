@@ -1,0 +1,89 @@
+.slot-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 var(--sp-4);
+}
+
+.slot-title ~ .list-row {
+  border-top: 1px solid var(--border);
+}
+
+.step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-3);
+}
+
+.step-mark.on {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.today-active {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  background: var(--accent-dim);
+}
+
+.today-active .small {
+  color: var(--accent-text);
+}
+
+.today-name {
+  font-size: var(--fs-lg);
+  margin: 2px 0 var(--sp-1);
+}
+
+button.card {
+  width: 100%;
+  text-align: left;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--faint);
+}
+
+.week .dot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.week .today {
+  color: var(--text);
+}
+
+.week .today .dot {
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.week .on .dot {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}

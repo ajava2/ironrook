@@ -126,7 +126,7 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
               {tpl.exercises.map((e) => exerciseName(e.exerciseId) + (e.workSec === undefined ? '' : ` ${describeTarget(e)}`)).join(', ')}
             </p>
             <div className="row">
-              <button className="btn btn-primary grow" onClick={() => onStart(tpl)}>
+              <button className={`btn grow${isToday ? ' btn-primary' : ''}`} onClick={() => onStart(tpl)}>
                 Empezar
               </button>
               {tpl.weekday !== undefined && (

@@ -10,7 +10,7 @@ indica los ficheros donde está la implementación.
 
 IronRook es una **PWA offline-first**: una web estática (HTML + JS + CSS) que el navegador instala
 como app. Los datos se guardan en **IndexedDB**, dentro del propio móvil, y solo se sale a Internet
-para tres cosas opcionales: la IA (Gemini, Groq u Ollama), OpenFoodFacts y PocketBase.
+para cuatro cosas opcionales: la IA (Gemini, Groq u Ollama), OpenFoodFacts, PocketBase y Engels.
 
 | Pieza | Elección | Motivo |
 |---|---|---|
@@ -57,12 +57,16 @@ ironrook/
     │   ├── trend.ts           media móvil exponencial y pendiente por mínimos cuadrados
     │   ├── session.ts         crear y cerrar un entreno a partir de una plantilla
     │   ├── progress.ts        cumplimiento calórico diario
+    │   ├── habits.ts          semana, racha, rutina que toca y series por músculo
+    │   ├── energy.ts          calculadora de calorías y macros (Mifflin-St Jeor)
+    │   ├── meals.ts           momentos del día, alimentos recientes y buscador
     │   ├── suggest.ts         ranking de comidas según los macros que faltan
     │   ├── coach.ts           prompt de sistema del coach y respuestas locales
     │   ├── foodText.ts        parser de texto libre ("120 g de arroz") sin IA
     │   ├── openFoodFacts.ts   traduce la respuesta de OpenFoodFacts a un alimento
     │   ├── csv.ts, exportCsv.ts   exportación CSV
     │   ├── merge.ts, pbId.ts  fusión last-write-wins e ids para PocketBase
+    │   ├── engels.ts          resumen que recibe Engels y validación de su dirección y token
     │   └── dates.ts, id.ts    fechas locales y generación de ids
     │
     ├── data/                  PERSISTENCIA Y DATOS DE REFERENCIA
@@ -81,23 +85,28 @@ ironrook/
     │   ├── barcode.ts         cámara → código (BarcodeDetector nativo o ZXing)
     │   ├── image.ts           comprime la foto a ≤1024 px JPEG y la pasa a base64
     │   ├── pocketbase.ts      login y sincronización
+    │   ├── engels.ts          envío del resumen del entreno y reintento de la cola
     │   └── settings.ts        claves y URLs en localStorage
     │
     ├── state/                 PEGAMENTO ENTRE DATOS Y REACT
     │   ├── AppData.tsx        abre la BD de la persona activa, siembra y expone repo/perfil/personas/avisos
     │   ├── RestTimer.tsx      temporizador de descanso global
     │   ├── useDaySummary.ts   comidas + entrenos + objetivo dinámico de un día
-    │   └── useAISettings.ts   configuración de IA reactiva
+    │   ├── useAISettings.ts   configuración de IA reactiva
+    │   └── useEngels.ts       configuración de Engels y cuándo se reintenta
     │
     ├── features/              PANTALLAS (una carpeta por pestaña)
-    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos
+    │   ├── today/             portada: calorías, rutina que toca, semana y peso
+    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos,
+    │   │                      resumen al terminar, corregir un entreno, historial de un ejercicio, calendario
     │   ├── people/            elegir, añadir y quitar personas
-    │   ├── nutrition/         favoritos, foto, código de barras, etiqueta, texto
+    │   ├── nutrition/         momentos del día, buscador, favoritos, foto, código de barras, etiqueta, texto
     │   ├── coach/             chat y consultas rápidas
     │   ├── progress/          gráficas y récords
-    │   └── settings/          perfil, IA, copias de seguridad, sincronización
+    │   └── settings/          perfil, IA, Engels, copias de seguridad, sincronización
     │
-    ├── ui/                    componentes genéricos (Sheet, gráficas, iconos, Markdown)
+    ├── ui/                    componentes genéricos (Sheet, gráficas, iconos, Markdown) y `useBackToClose`:
+    │                          el botón atrás cierra la hoja de arriba en vez de salir de la pantalla
     └── styles/global.css      tokens de diseño y piezas base
 ```
 
@@ -282,7 +291,7 @@ IndexedDB es una base de datos clave-valor transaccional del navegador. Cada "ta
  chat              id                —              conversación con el coach
  templates         id                —              rutinas del usuario (v2)
  customExercises   id                —              ejercicios creados por el usuario (v3)
- meta              (clave externa)   —              perfil · entreno activo · marcas de sincronización
+ meta              (clave externa)   —              perfil · entreno activo · marcas de sincronización · cola de Engels
 ```
 
 **Varias personas** (`data/people.ts`). Cada una tiene su propia base con este mismo esquema: la primera
@@ -307,7 +316,7 @@ dispositivos que ya tienen datos abrieran una base vacía.
   funcionando.
 - **Datos de ejemplo**: llevan `demo: true`. "Quitar los datos de ejemplo" recorre los stores con un
   cursor y borra solo esos registros. En una instalación nueva no se crean.
-- **Fuera de IndexedDB**: las claves de API y URLs (`localStorage`, `services/settings.ts`). Por eso
+- **Fuera de IndexedDB**: las claves de API y URLs (`localStorage`, `services/settings.ts` y `services/engels.ts`). Por eso
   nunca acaban en una copia de seguridad exportada.
 - **Almacenamiento persistente**: `main.tsx` llama a `navigator.storage.persist()`. Es una petición,
   no una garantía: el navegador puede rechazarla, y Safari puede borrar datos de sitios sin uso. La
@@ -360,7 +369,8 @@ peso, lo que indica que por encima de unas 12 repeticiones deja de ser fiable. S
 | Peso | `peso de la serie > peso máximo histórico` |
 | Volumen | `Σ peso·reps de hoy en ese ejercicio > mejor sesión previa` |
 
-Sin historial no se marca nada: la primera sesión es la línea base, no un récord.
+Sin historial no se marca nada: la primera sesión es la línea base, no un récord. Las series marcadas como
+**calentamiento** no cuentan para nada de esto (`completedSets`).
 
 ### 5.4 Series efectivas y volumen — `core/volume.ts`
 
@@ -454,6 +464,12 @@ si faltan 120 g. Se ordena de menor a mayor error.
 
 Muchos productos europeos solo traen energía en kJ: `kcal = kJ / 4,184`.
 
+**Búsqueda por nombre.** El buscador de Nutrición mira primero tus productos guardados, después lo que has comido en
+los últimos 45 días y después los alimentos de `foodDb.ts`, todo sin conexión. Solo al pulsar «Buscar en el
+supermercado» se consulta OpenFoodFacts, y lo único que se envía es el texto buscado. El producto elegido se guarda
+en `foods`. Los que no traen la tabla completa se descartan. Se
+piden solo los que se venden en España. La web contesta 503 a ratos: se reintenta una vez y, si sigue, se avisa.
+
 ### 5.10 Sincronización: last-write-wins — `core/merge.ts`
 
 Cada registro lleva `updatedAt`. Al fusionar dos listas, para cada id gana el `updatedAt` mayor. La
@@ -469,6 +485,25 @@ buscarlo antes.
 
 Usa `mulberry32`, un generador pseudoaleatorio de 32 bits con semilla. Misma semilla, mismos números:
 el generador es idéntico en cada instalación y los tests pueden comprobarlo.
+
+### 5.12 Calculadora de objetivos — `core/energy.ts`
+
+```
+reposo    = 10·kg + 6,25·cm − 5·años + 5 (hombre) o − 161 (mujer)        Mifflin-St Jeor
+gasto     = reposo · {1,2 | 1,375 | 1,55 | 1,725}                         según cuánto te mueves
+objetivo  = gasto · {0,82 perder | 1 mantener | 1,1 ganar}                redondeado a 50 kcal
+proteína  = {2 | 1,6 | 1,8} g/kg, como mucho el 35 % de las kcal
+grasa     = 0,9 g/kg, como mucho el 30 %          hidratos = lo que queda
+```
+
+Nunca propone menos de 1.500 kcal (hombre) o 1.200 (mujer). La fórmula es de adultos: a un menor de 18 no se le
+propone comer menos de lo que gasta. Es una estimación, y los objetivos se pueden seguir poniendo a mano.
+
+### 5.13 Racha y rutina que toca — `core/habits.ts`
+
+La racha son semanas seguidas (de lunes a domingo) con algún entreno; la semana en curso suma si ya has entrenado,
+pero no la rompe si aún no. «Hoy toca» es la rutina con ese día de la semana; si no hay, la que hace más que no
+haces de entre las que no tienen día.
 
 ---
 
@@ -534,8 +569,8 @@ npm run test:watch  # modo vigilancia mientras se programa
 |---|---|
 | `tests/core/` | Atwater y escalado, Epley y récords, objetivo dinámico, EMA y pendiente, volumen por semana ISO, esquemas zod y `extractJson`, parser de texto, sesiones, coach, cumplimiento, CSV, fusión LWW, códigos de rutina y ejercicios propios |
 | `tests/data/` | Repositorio contra IndexedDB simulada: siembra, índices, copias, reinicio, plantillas y ejercicios propios |
-| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa |
-| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado y cambio de persona en la app completa |
+| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa; envío, cola y reintento de Engels; búsqueda en OpenFoodFacts |
+| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado; en la app completa, cambio de persona, conexión con Engels, comidas, entrenos, ajustes y botón atrás |
 | `tests/editor.test.tsx`, `tests/createExercise.test.tsx` | Pantallas: crear y editar rutinas, crear un ejercicio desde el selector |
 
 ---
@@ -598,3 +633,55 @@ abrirse desde el propio servidor.
 - **Ejercicios propios**: se pueden crear, pero todavía no editar ni borrar desde la app.
 - **Estimación visual de raciones**: la IA acierta el tipo de alimento mucho mejor que los gramos,
   por eso existe la pantalla de revisión con deslizadores.
+
+---
+
+## 12. Engels (opcional)
+
+Engels es un asistente externo. En Ajustes → Conectar con Engels se guardan la dirección, el token y si está
+encendido (apagado por defecto). Al terminar un entreno, la app hace esta petición a la dirección **tal cual
+se ha escrito**, sin añadirle nada:
+
+```
+POST <dirección>
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{ "fecha": "2026-12-24", "tipo": "asaltos", "series": 6, "duracionMin": 47 }
+```
+
+| Campo | Contenido |
+|---|---|
+| `fecha` | día del entreno, hora local |
+| `tipo` | `pesas`, `asaltos`, `tiempo`, `cardio`, o `mixto` si hay ejercicios de varias clases |
+| `series` | series marcadas como hechas, también las de calentamiento |
+| `duracionMin` | minutos desde que se empieza hasta «Terminar» |
+
+No sale nada más: ni el nombre de la rutina (es texto libre), ni los ejercicios, ni los pesos. El resumen se
+construye campo a campo en `core/engels.ts` y un test falla si aparece uno de más.
+
+**Qué tiene que hacer Engels:**
+
+- Contestar con cualquier código 2xx cuando lo haya guardado. Lo demás, redirecciones incluidas, cuenta como fallo.
+- Aceptar CORS, porque la petición sale de un navegador: responder al `OPTIONS` previo sin pedir token, con
+  `Access-Control-Allow-Origin: <origen de la app>`, `Access-Control-Allow-Methods: POST` y
+  `Access-Control-Allow-Headers: authorization, content-type`. El primero va también en la respuesta al `POST`.
+- Ir por HTTPS si la app va por HTTPS. El navegador solo hace excepción con `localhost`.
+
+**Cola.**
+
+```
+ Terminar ──► repo.saveWorkout() ──► repo.queueForEngels(id) ──► flushEngels()
+                                     meta/engelsQueue                │
+                                            ▲                        ├─ 2xx ──► sale de la cola
+                                            └──── se queda ◄─────────┴─ fallo (red, 15 s sin respuesta, no 2xx)
+```
+
+- Guarda solo los ids; el resumen se calcula al enviar. Un entreno borrado mientras espera ya no se envía, y uno
+  corregido sale corregido. Corregir uno que ya se envió no lo vuelve a enviar.
+- Se reintenta al abrir la app, al volver a ella, al recuperar la conexión, cada 5 minutos con la app abierta, al
+  guardar la conexión y con «Reintentar ahora». Con la app cerrada no hay reintentos.
+- Va del más antiguo al más nuevo y para en el primer fallo. No caduca.
+- Si está apagado no se encola nada nuevo; lo que ya esperaba se conserva y sale al volver a encenderlo.
+- Si Engels guarda el resumen pero la respuesta se pierde, lo recibirá **dos veces**: desde la app no se distingue.
+- Solo se envían los entrenos de la primera persona, igual que con PocketBase: el resumen no dice de quién es.

@@ -1,11 +1,12 @@
-import { useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { addDays, formatRelative, nowTime } from '../../core/dates';
-import { fmtNum } from '../../core/format';
+import { fmtNum, plural } from '../../core/format';
 import { uid } from '../../core/id';
 import { sumMacros } from '../../core/macros';
-import type { Favorite, ISODate, MealEntry, MealItem, MealSource } from '../../core/types';
+import { groupBySlot, SLOT_LABEL, slotForTime, slotOf, SLOTS } from '../../core/meals';
+import type { Favorite, ISODate, MealEntry, MealItem, MealSlot, MealSource } from '../../core/types';
 import { fileToAIImage } from '../../services/image';
-import { analyzeMealPhoto, parseMealDescription } from '../../services/nutritionAI';
+import { analyzeMealPhoto } from '../../services/nutritionAI';
 import { useAppData, useLoad } from '../../state/AppData';
 import { useAISettings } from '../../state/useAISettings';
 import { useDaySummary } from '../../state/useDaySummary';
@@ -18,17 +19,20 @@ import {
   IconFood,
   IconLabel,
   IconPlus,
+  IconRepeat,
+  IconSearch,
   IconSpark,
   IconStar,
   IconText,
   IconTrash,
 } from '../../ui/icons';
-import { MacroBar } from '../../ui/MacroBar';
 import { Sheet } from '../../ui/Sheet';
 import { EmptyState, Skeleton } from '../../ui/States';
+import { AddFoodSheet, type OtherWay } from './AddFoodSheet';
+import { DayCard } from './DayCard';
 import { FoodSheet } from './FoodSheet';
-import { KcalRing } from './KcalRing';
 import { MacroInline } from './MacroInline';
+import { MealSheet, NewFavoriteSheet, TextSheet } from './MealSheets';
 import { ReviewSheet, type ReviewDraft } from './ReviewSheet';
 import './nutrition.css';
 
@@ -41,14 +45,17 @@ const SOURCE_ICON: Record<MealSource, ComponentType<{ size?: number }>> = {
   manual: IconFood,
 };
 
-const EMOJIS = ['🥖', '🥪', '🍗', '🍚', '🍳', '🥤', '🥗', '🍝', '🌯', '🥣', '🍌', '🧀'];
+/** Dirección que abre Nutrición con el buscador puesto. La usa la pantalla Hoy. */
+export const ADD_FOOD_HASH = 'nutrition/add';
 
 type Overlay =
-  | { kind: 'review'; title: string; draft: ReviewDraft; source: MealSource }
-  | { kind: 'food'; mode: 'barcode' | 'label' }
+  | { kind: 'add'; slot: MealSlot }
+  | { kind: 'review'; title: string; draft: ReviewDraft; source: MealSource; slot: MealSlot }
+  | { kind: 'food'; mode: 'barcode' | 'label'; slot: MealSlot }
   | { kind: 'meal'; meal: MealEntry }
-  | { kind: 'text' }
-  | { kind: 'needsAI' }
+  | { kind: 'edit'; meal: MealEntry }
+  | { kind: 'text'; slot: MealSlot }
+  | { kind: 'needsAI'; slot: MealSlot }
   | { kind: 'favorites' }
   | { kind: 'newFavorite' }
   | null;
@@ -61,12 +68,23 @@ export function NutritionView() {
   const [picked, setPicked] = useState<ISODate | null>(null);
   const date = picked ?? today;
   const isToday = date === today;
+  const dayLabel = formatRelative(date, today).toLowerCase();
   const day = useDaySummary(date);
   const favorites = useLoad((r) => r.allFavorites(), []);
-  const [overlay, setOverlay] = useState<Overlay>(null);
+  const dayBefore = useLoad(async (r) => groupBySlot(await r.mealsOn(addDays(date, -1))), [date]);
+  const [overlay, setOverlay] = useState<Overlay>(() =>
+    window.location.hash === `#${ADD_FOOD_HASH}` ? { kind: 'add', slot: slotForTime(nowTime()) } : null,
+  );
   const [busy, setBusy] = useState<string>();
   const photoRef = useRef<HTMLInputElement>(null);
+  const photoSlot = useRef<MealSlot>('lunch');
   const close = () => setOverlay(null);
+  const slotNow = () => slotForTime(nowTime());
+
+  // La dirección que abre el buscador se gasta al usarla: recargar no debe volver a abrirlo.
+  useEffect(() => {
+    if (window.location.hash === `#${ADD_FOOD_HASH}`) window.history.replaceState(window.history.state, '', '#nutrition');
+  }, []);
 
   const goTo = (d: ISODate) => setPicked(d >= today ? null : d);
 
@@ -76,8 +94,8 @@ export function NutritionView() {
     toast(`${m.name} borrado`, 'info', { label: 'Deshacer', run: () => void repo.saveMeal(m).then(invalidate) });
   };
 
-  const addMeal = async (name: string, items: MealItem[], source: MealSource) => {
-    const meal: MealEntry = { id: uid('m'), date, time: nowTime(), name, source, items, updatedAt: Date.now() };
+  const addMeal = async (name: string, items: MealItem[], source: MealSource, slot: MealSlot, on: ISODate = date) => {
+    const meal: MealEntry = { id: uid('m'), date: on, time: nowTime(), slot, name, source, items, updatedAt: Date.now() };
     await repo.saveMeal(meal);
     invalidate();
     toast(`${name} · ${fmtNum(sumMacros(items).kcal)} kcal`, 'success', {
@@ -86,10 +104,29 @@ export function NutritionView() {
     });
   };
 
+  const repeatDayBefore = async (slot: MealSlot, meals: MealEntry[]) => {
+    const copies = meals.map(({ demo: _demo, ...m }) => ({ ...m, id: uid('m'), date, slot }));
+    await Promise.all(copies.map((m) => repo.saveMeal(m)));
+    invalidate();
+    toast(`${SLOT_LABEL[slot]} repetida`, 'success', {
+      label: 'Deshacer',
+      run: () => void Promise.all(copies.map((m) => repo.deleteMeal(m.id))).then(invalidate),
+    });
+  };
+
   const saveFavorite = async (name: string, items: MealItem[], emoji = '⭐') => {
     await repo.saveFavorite({ id: uid('fav'), name, emoji, items, updatedAt: Date.now() });
     invalidate();
     toast(`${name} está en tus favoritos`, 'success');
+  };
+
+  const openOther = (way: OtherWay, slot: MealSlot) => {
+    if (way === 'text') return setOverlay({ kind: 'text', slot });
+    if (way !== 'photo') return setOverlay({ kind: 'food', mode: way, slot });
+    if (!client) return setOverlay({ kind: 'needsAI', slot });
+    photoSlot.current = slot;
+    close();
+    photoRef.current?.click();
   };
 
   const onPhoto = async (file: File) => {
@@ -101,6 +138,7 @@ export function NutritionView() {
         kind: 'review',
         title: 'Revisa el plato',
         source: 'photo',
+        slot: photoSlot.current,
         draft: { name: result.name ?? 'Plato', items: result.items, notes: result.notes, previewUrl },
       });
     } catch (e) {
@@ -109,6 +147,8 @@ export function NutritionView() {
       setBusy(undefined);
     }
   };
+
+  const bySlot = groupBySlot(day.meals);
 
   return (
     <>
@@ -124,37 +164,17 @@ export function NutritionView() {
         </button>
       </div>
 
-      {day.loading ? (
-        <Skeleton heights={[164]} />
-      ) : (
-        <section className="card">
-          <div className="day-summary">
-            <KcalRing consumed={day.consumed.kcal} target={day.targets.kcal} />
-            <div>
-              <MacroBar label="Proteína" value={day.consumed.protein} target={day.targets.protein} color="var(--protein)" />
-              <MacroBar label="Hidratos" value={day.consumed.carbs} target={day.targets.carbs} color="var(--carbs)" />
-              <MacroBar label="Grasa" value={day.consumed.fat} target={day.targets.fat} color="var(--fat)" />
-            </div>
-          </div>
-          <p className="small faint num" style={{ marginTop: 'var(--sp-3)' }}>
-            {fmtNum(day.consumed.kcal, 0)} de {fmtNum(day.targets.kcal, 0)} kcal
-            {day.bonusKcal > 0 && ` · incluye ${fmtNum(day.bonusKcal)} por la pierna de hoy`}
-          </p>
-        </section>
-      )}
+      {day.loading ? <Skeleton heights={[164]} /> : <DayCard day={day} />}
 
-      <div className="action-grid">
-        <button className="action-btn" onClick={() => setOverlay({ kind: 'text' })}>
-          <IconText /> Escribir
+      <div className="food-bar">
+        <button className="search-button" onClick={() => setOverlay({ kind: 'add', slot: slotNow() })}>
+          <IconSearch size={20} /> ¿Qué has comido?
         </button>
-        <button className="action-btn" onClick={() => setOverlay({ kind: 'food', mode: 'barcode' })}>
-          <IconBarcode /> Código
+        <button className="icon-btn" aria-label="Escanear un código de barras" onClick={() => openOther('barcode', slotNow())}>
+          <IconBarcode />
         </button>
-        <button className="action-btn" onClick={() => setOverlay({ kind: 'food', mode: 'label' })}>
-          <IconLabel /> Etiqueta
-        </button>
-        <button className="action-btn" onClick={() => (client ? photoRef.current?.click() : setOverlay({ kind: 'needsAI' }))}>
-          <IconCamera /> Foto
+        <button className="icon-btn" aria-label="Foto del plato" onClick={() => openOther('photo', slotNow())}>
+          <IconCamera />
         </button>
       </div>
       <input
@@ -170,6 +190,53 @@ export function NutritionView() {
         }}
       />
 
+      {day.loading ? (
+        <Skeleton heights={[60, 60, 60, 60]} />
+      ) : (
+        SLOTS.map((slot) => {
+          const meals = bySlot[slot];
+          const before = dayBefore?.[slot] ?? [];
+          return (
+            <section key={slot} className="list slot" aria-label={SLOT_LABEL[slot]}>
+              <div className="slot-head">
+                <h2 className="section-title">{SLOT_LABEL[slot]}</h2>
+                {meals.length > 0 && <span className="small muted num">{fmtNum(sumMacros(meals.flatMap((m) => m.items)).kcal)} kcal</span>}
+                <button className="add-mark" aria-label={`Añadir a ${SLOT_LABEL[slot].toLowerCase()}`} onClick={() => setOverlay({ kind: 'add', slot })}>
+                  <IconPlus size={20} />
+                </button>
+              </div>
+              {meals.map((m) => {
+                const t = sumMacros(m.items);
+                const Icon = SOURCE_ICON[m.source];
+                return (
+                  <button key={m.id} className="list-row" onClick={() => setOverlay({ kind: 'meal', meal: m })}>
+                    <span className="faint" style={{ display: 'flex' }}>
+                      <Icon size={20} />
+                    </span>
+                    <span className="grow">
+                      <span className="title">{m.name}</span>
+                      <MacroInline m={t} />
+                    </span>
+                    <span className="num">
+                      <span className="strong">{fmtNum(t.kcal)}</span> <span className="tiny faint">kcal</span>
+                    </span>
+                  </button>
+                );
+              })}
+              {meals.length === 0 && before.length > 0 && (
+                <button className="list-row repeat" onClick={() => void repeatDayBefore(slot, before)}>
+                  <IconRepeat size={18} />
+                  <span className="grow small">
+                    {isToday ? 'Repetir lo de ayer' : 'Repetir lo del día anterior'}: {before.map((m) => m.name).join(', ')}
+                  </span>
+                  <span className="small num">{fmtNum(sumMacros(before.flatMap((m) => m.items)).kcal)} kcal</span>
+                </button>
+              )}
+            </section>
+          );
+        })
+      )}
+
       <div className="section-head">
         <h2 className="section-title">Favoritos</h2>
         {favorites && favorites.length > 0 && (
@@ -183,7 +250,7 @@ export function NutritionView() {
           {favorites.map((f) => {
             const t = sumMacros(f.items);
             return (
-              <button key={f.id} className="fav-card" onClick={() => void addMeal(f.name, f.items, 'quick')}>
+              <button key={f.id} className="fav-card" onClick={() => void addMeal(f.name, f.items, 'quick', slotNow())}>
                 <span className="emoji" aria-hidden="true">
                   {f.emoji}
                 </span>
@@ -201,42 +268,6 @@ export function NutritionView() {
         <Skeleton heights={[112]} />
       )}
 
-      <div className="section-head">
-        <h2 className="section-title">{isToday ? 'Lo de hoy' : 'Lo de ese día'}</h2>
-      </div>
-      {day.loading ? null : day.meals.length === 0 ? (
-        <div className="card">
-          <EmptyState
-            icon={IconFood}
-            title={isToday ? 'Todavía no has apuntado nada' : 'No apuntaste nada este día'}
-            text="Toca un favorito o escribe lo que has comido, por ejemplo «150 g de pollo y arroz»."
-          />
-        </div>
-      ) : (
-        <div className="list">
-          {day.meals.map((m) => {
-            const t = sumMacros(m.items);
-            const Icon = SOURCE_ICON[m.source];
-            return (
-              <button key={m.id} className="list-row" onClick={() => setOverlay({ kind: 'meal', meal: m })}>
-                <span className="faint" style={{ display: 'flex' }}>
-                  <Icon size={20} />
-                </span>
-                <span className="grow">
-                  <span className="title">{m.name}</span>
-                  <MacroInline m={t} />
-                </span>
-                <span style={{ textAlign: 'right' }}>
-                  <span className="strong num">{fmtNum(t.kcal)}</span> <span className="tiny faint">kcal</span>
-                  <br />
-                  <span className="tiny faint num">{m.time}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {busy && (
         <div className="busy-overlay" role="status">
           <div className="spinner" />
@@ -244,16 +275,48 @@ export function NutritionView() {
         </div>
       )}
 
+      {overlay?.kind === 'add' && (
+        <AddFoodSheet
+          slot={overlay.slot}
+          dayLabel={dayLabel}
+          onClose={close}
+          onOther={openOther}
+          onAdd={(name, items, slot) => {
+            close();
+            void addMeal(name, items, 'manual', slot);
+          }}
+        />
+      )}
+
       {overlay?.kind === 'review' && (
         <ReviewSheet
           title={overlay.title}
           draft={overlay.draft}
-          dayLabel={isToday ? 'hoy' : formatRelative(date, today).toLowerCase()}
+          slot={overlay.slot}
+          confirmLabel={`Añadir a ${dayLabel}`}
           onClose={close}
-          onConfirm={async (name, items, fav) => {
+          onConfirm={async (name, items, slot, fav) => {
             close();
-            await addMeal(name, items, overlay.source);
+            await addMeal(name, items, overlay.source, slot);
             if (fav) await saveFavorite(name, items);
+          }}
+        />
+      )}
+
+      {overlay?.kind === 'edit' && (
+        <ReviewSheet
+          title="Corregir"
+          draft={{ name: overlay.meal.name, items: overlay.meal.items }}
+          slot={slotOf(overlay.meal)}
+          confirmLabel="Guardar"
+          editing
+          onClose={close}
+          onConfirm={async (name, items, slot) => {
+            const before = overlay.meal;
+            close();
+            await repo.saveMeal({ ...before, name, items, slot });
+            invalidate();
+            toast('Comida corregida', 'success', { label: 'Deshacer', run: () => void repo.saveMeal(before).then(invalidate) });
           }}
         />
       )}
@@ -264,7 +327,7 @@ export function NutritionView() {
           onClose={close}
           onAdd={async (name, item, source) => {
             close();
-            await addMeal(name, [item], source);
+            await addMeal(name, [item], source, overlay.slot);
           }}
         />
       )}
@@ -273,6 +336,15 @@ export function NutritionView() {
         <MealSheet
           meal={overlay.meal}
           onClose={close}
+          onEdit={() => setOverlay({ kind: 'edit', meal: overlay.meal })}
+          onRepeat={
+            isToday
+              ? undefined
+              : () => {
+                  close();
+                  void addMeal(overlay.meal.name, overlay.meal.items, overlay.meal.source, slotOf(overlay.meal), today);
+                }
+          }
           onFavorite={() => {
             close();
             void saveFavorite(overlay.meal.name, overlay.meal.items);
@@ -287,7 +359,7 @@ export function NutritionView() {
       {overlay?.kind === 'text' && (
         <TextSheet
           onClose={close}
-          onParsed={(draft) => setOverlay({ kind: 'review', title: 'Revisa las cantidades', draft, source: 'text' })}
+          onParsed={(draft) => setOverlay({ kind: 'review', title: 'Revisa las cantidades', draft, source: 'text', slot: overlay.slot })}
         />
       )}
 
@@ -296,12 +368,12 @@ export function NutritionView() {
           <EmptyState
             icon={IconSpark}
             title="Falta conectar la IA"
-            text="Para reconocer un plato en una foto hace falta una clave gratuita de Google. Mientras tanto, escribir lo que has comido funciona sin nada."
+            text="Para reconocer un plato en una foto hace falta una clave gratuita de Google. Mientras tanto, buscar o escribir lo que has comido funciona sin nada."
           >
             <button className="btn btn-primary" onClick={() => (window.location.hash = 'settings')}>
               Ir a Ajustes
             </button>
-            <button className="btn btn-ghost" onClick={() => setOverlay({ kind: 'text' })}>
+            <button className="btn btn-ghost" onClick={() => setOverlay({ kind: 'text', slot: overlay.slot })}>
               Escribirlo
             </button>
           </EmptyState>
@@ -309,7 +381,7 @@ export function NutritionView() {
       )}
 
       {overlay?.kind === 'favorites' && (
-        <Sheet title="Editar favoritos" onClose={close}>
+        <Sheet title={plural(favorites?.length ?? 0, 'favorito', 'favoritos')} onClose={close}>
           <div className="list">
             {(favorites ?? []).map((f) => (
               <div key={f.id} className="list-row">
@@ -345,171 +417,5 @@ export function NutritionView() {
         />
       )}
     </>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-function ItemsTable({ items }: { items: MealItem[] }) {
-  const total = sumMacros(items);
-  return (
-    <div className="card inset col">
-      {items.map((it, i) => (
-        <div key={i} className="spread small">
-          <span>
-            {it.name} <span className="faint num">{fmtNum(it.grams)} g</span>
-          </span>
-          <span className="num">{fmtNum(it.kcal)} kcal</span>
-        </div>
-      ))}
-      <div className="spread" style={{ borderTop: '1px solid var(--surface-3)', paddingTop: 'var(--sp-3)' }}>
-        <strong className="num strong">{fmtNum(total.kcal)} kcal</strong>
-        <MacroInline m={total} />
-      </div>
-    </div>
-  );
-}
-
-function MealSheet({ meal, onFavorite, onDelete, onClose }: { meal: MealEntry; onFavorite: () => void; onDelete: () => void; onClose: () => void }) {
-  return (
-    <Sheet title={meal.name} onClose={onClose}>
-      <div className="col">
-        <p className="small muted">Apuntado a las {meal.time}</p>
-        <ItemsTable items={meal.items} />
-        <div className="grid-2">
-          <button className="btn btn-danger" onClick={onDelete}>
-            <IconTrash size={18} /> Borrar
-          </button>
-          <button className="btn" onClick={onFavorite}>
-            <IconStar size={18} /> A favoritos
-          </button>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
-
-const EXAMPLES = ['200 g de arroz y 150 g de pollo', 'Bocadillo con 100 g de pan y 120 g de lomo', 'Dos huevos y un plátano'];
-
-function TextSheet({ onClose, onParsed }: { onClose: () => void; onParsed: (d: ReviewDraft) => void }) {
-  const { client } = useAISettings();
-  const [text, setText] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const submit = async () => {
-    if (!text.trim()) return;
-    setLoading(true);
-    setError(undefined);
-    try {
-      const r = await parseMealDescription(client, text.trim());
-      onParsed({ name: r.name ?? text.slice(0, 40), items: r.items, notes: r.notes, unmatched: r.unmatched });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Sheet title="¿Qué has comido?" onClose={onClose}>
-      <div className="col">
-        <textarea
-          className="input"
-          rows={3}
-          autoFocus
-          aria-label="Qué has comido"
-          placeholder="Escribe los alimentos y, si los sabes, los gramos"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && void submit()}
-        />
-        {error && (
-          <p className="error-text" role="alert">
-            {error}
-          </p>
-        )}
-        <div className="row wrap">
-          {EXAMPLES.map((ex) => (
-            <button key={ex} className="choice" onClick={() => setText(ex)}>
-              {ex}
-            </button>
-          ))}
-        </div>
-        <button className="btn btn-primary btn-block" disabled={loading || !text.trim()} onClick={() => void submit()}>
-          {loading ? <div className="spinner" /> : 'Calcular calorías'}
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
-function NewFavoriteSheet({ onClose, onSave }: { onClose: () => void; onSave: (name: string, emoji: string, items: MealItem[]) => void }) {
-  const { client } = useAISettings();
-  const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState('🥪');
-  const [desc, setDesc] = useState('');
-  const [items, setItems] = useState<MealItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const parse = async () => {
-    setLoading(true);
-    setError(undefined);
-    try {
-      const r = await parseMealDescription(client, desc);
-      setItems(r.items);
-      if (!name) setName(r.name && r.name.length < 40 ? r.name : desc.slice(0, 30));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Sheet title="Nuevo favorito" onClose={onClose} dirty={Boolean(name.trim() || desc.trim())}>
-      <div className="col">
-        <label className="field">
-          Nombre
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Bocadillo de pavo y queso" />
-        </label>
-        <div className="field">
-          Dibujo
-          <div className="row wrap" style={{ gap: 'var(--sp-1)' }}>
-            {EMOJIS.map((e) => (
-              <button key={e} className="emoji-btn" aria-pressed={e === emoji} aria-label={`Dibujo ${e}`} onClick={() => setEmoji(e)}>
-                {e}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="field">
-          Ingredientes
-          <textarea
-            className="input"
-            rows={2}
-            value={desc}
-            onChange={(e) => setDesc(e.target.value)}
-            placeholder="120 g de pan, 80 g de pavo y 30 g de queso"
-          />
-        </label>
-        {error && (
-          <p className="error-text" role="alert">
-            {error}
-          </p>
-        )}
-        <button className={`btn${items.length === 0 ? ' btn-primary' : ''}`} disabled={!desc.trim() || loading} onClick={() => void parse()}>
-          {loading ? <div className="spinner" /> : items.length === 0 ? 'Calcular calorías' : 'Volver a calcular'}
-        </button>
-        {items.length > 0 && (
-          <>
-            <ItemsTable items={items} />
-            <button className="btn btn-primary" disabled={!name.trim()} onClick={() => onSave(name.trim(), emoji, items)}>
-              Guardar favorito
-            </button>
-          </>
-        )}
-      </div>
-    </Sheet>
   );
 }

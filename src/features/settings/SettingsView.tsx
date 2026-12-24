@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { today } from '../../core/dates';
 import { mealsToCSV, setsToCSV, weightsToCSV } from '../../core/exportCsv';
-import { fmtNum, searchKey } from '../../core/format';
+import { fmtNum, plural, searchKey } from '../../core/format';
 import { kcalFromMacros } from '../../core/macros';
 import type { Profile } from '../../core/types';
 import { EXERCISE_MAP } from '../../data/catalog';
 import { MAIN_ID } from '../../data/people';
 import { createAIClient } from '../../services/ai';
 import { getPbToken, pbLogin, pbLogout, syncWithPocketBase } from '../../services/pocketbase';
+import { checkEngelsSettings, type EngelsSettings } from '../../services/engels';
 import type { AIProviderId, AISettings } from '../../services/settings';
 import { useAppData, useLoad } from '../../state/AppData';
 import { useAISettings } from '../../state/useAISettings';
+import { useEngels } from '../../state/useEngels';
 import { useConfirm } from '../../ui/Confirm';
 import { DecimalInput } from '../../ui/DecimalInput';
 import { downloadFile } from '../../ui/download';
 import { IconChevron } from '../../ui/icons';
+import { EnergySheet } from './EnergySheet';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -50,10 +53,12 @@ export function SettingsView() {
     <>
       <ProfileSection />
       <AISection />
+      {/* Es el asistente de la primera persona: ver `useEngels`. */}
+      {person.id === MAIN_ID && <EngelsSection />}
       <DataSection />
       {/* El servidor no distingue personas: sincronizar a dos mezclaría sus datos. */}
       {person.id === MAIN_ID && <SyncSection />}
-      <p className="tiny faint center">IronRook 1.2 · Tus datos se guardan solo en este dispositivo</p>
+      <p className="tiny faint center">IronRook 1.3 · Tus datos se guardan solo en este dispositivo</p>
     </>
   );
 }
@@ -63,6 +68,7 @@ export function SettingsView() {
 function ProfileSection() {
   const { profile, person, people, setProfile, toast } = useAppData();
   const [draft, setDraft] = useState<Profile>(profile);
+  const [calculating, setCalculating] = useState(false);
   // Al importar una copia o borrar los datos, el formulario tiene que enseñar lo nuevo.
   useEffect(() => setDraft(profile), [profile]);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -89,6 +95,9 @@ function ProfileSection() {
   return (
     <section className="card col">
       <h2 className="section-title">{people.length > 1 ? `Objetivos de ${person.name}` : 'Tú y tus objetivos'}</h2>
+      <button className="btn" onClick={() => setCalculating(true)}>
+        Calcular mis calorías
+      </button>
       <div className="grid-2">
         {num('Altura (cm)', draft.heightCm, (n) => set('heightCm', n))}
         {num('Peso (kg)', draft.weightKg, (n) => set('weightKg', n))}
@@ -126,6 +135,7 @@ function ProfileSection() {
       <button className="btn btn-primary" disabled={!changed} onClick={() => void save()}>
         Guardar
       </button>
+      {calculating && <EnergySheet onClose={() => setCalculating(false)} />}
     </section>
   );
 }
@@ -230,13 +240,100 @@ function AISection() {
         <button
           className="btn btn-primary"
           onClick={() => {
-            save(draft);
+            const { pocketbaseUrl: _url, pocketbaseEmail: _email, ...ai } = draft;
+            save(ai);
             toast('Configuración guardada', 'success');
           }}
         >
           Guardar
         </button>
       </div>
+    </Disclosure>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function EngelsSection() {
+  const { settings, pending, error, save, send } = useEngels();
+  const { toast } = useAppData();
+  const [draft, setDraft] = useState<EngelsSettings>(settings);
+  const [reveal, setReveal] = useState(false);
+  const [sending, setSending] = useState(false);
+  const set = <K extends keyof EngelsSettings>(k: K, v: EngelsSettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
+
+  const waiting = `${plural(pending, 'entreno', 'entrenos')} por enviar`;
+  const status = !settings.enabled ? 'Apagado. Es opcional.' : pending > 0 ? `Encendido · ${waiting}` : 'Encendido';
+
+  const submit = async () => {
+    const next = { ...draft, url: draft.url.trim(), token: draft.token.trim() };
+    const problem = next.enabled ? checkEngelsSettings(next) : undefined;
+    if (problem) {
+      toast(problem, 'warn');
+      return;
+    }
+    setDraft(next);
+    toast(next.enabled ? 'Engels encendido' : 'Engels apagado', 'success');
+    await save(next);
+  };
+
+  const retry = async () => {
+    setSending(true);
+    const r = await send();
+    setSending(false);
+    if (r?.error) toast(r.error, 'error');
+    else if (r?.pending === 0) toast('Todo enviado a Engels', 'success');
+  };
+
+  return (
+    <Disclosure title="Conectar con Engels" status={status}>
+      <p className="small muted">
+        Al terminar un entreno, tu asistente recibe solo la fecha, el tipo (pesas, asaltos, tiempo, cardio o mixto), cuántas series has hecho
+        y los minutos. Nunca fotos, comidas, peso ni nombres.
+      </p>
+      <label className="check">
+        <input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Enviar el resumen a Engels
+      </label>
+      <Field label="Dirección de Engels" hint="La dirección completa a la que se envía, con https:// delante.">
+        <input
+          className="input"
+          inputMode="url"
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://…"
+          value={draft.url}
+          onChange={(e) => set('url', e.target.value)}
+        />
+      </Field>
+      <Field label="Token de Engels">
+        <input
+          className="input"
+          type={reveal ? 'text' : 'password'}
+          autoComplete="off"
+          value={draft.token}
+          onChange={(e) => set('token', e.target.value)}
+        />
+      </Field>
+      <label className="check">
+        <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Mostrar el token
+      </label>
+
+      {settings.enabled && pending > 0 && (
+        <p className="note warn">
+          {waiting}. {error} Se reintenta solo mientras la app esté abierta.
+        </p>
+      )}
+      <p className="note">El token se queda en este dispositivo. No se incluye en las copias de seguridad.</p>
+
+      {settings.enabled && pending > 0 && (
+        <button className="btn" disabled={sending} onClick={() => void retry()}>
+          {sending ? <div className="spinner" /> : 'Reintentar ahora'}
+        </button>
+      )}
+      <button className="btn btn-primary" onClick={() => void submit()}>
+        Guardar conexión
+      </button>
     </Disclosure>
   );
 }
@@ -405,7 +502,7 @@ function SyncSection() {
             onClick={() =>
               void run(async () => {
                 await pbLogin(url, email, password);
-                save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
+                save({ pocketbaseUrl: url, pocketbaseEmail: email });
                 setPassword('');
                 setLogged(true);
                 toast('Sesión iniciada', 'success');
@@ -420,7 +517,7 @@ function SyncSection() {
           disabled={busy || !url}
           onClick={() =>
             void run(async () => {
-              save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
+              save({ pocketbaseUrl: url, pocketbaseEmail: email });
               const r = await syncWithPocketBase(url, repo);
               invalidate();
               toast(`Sincronizado: ${r.pushed} enviados, ${r.pulled} recibidos`, 'success');

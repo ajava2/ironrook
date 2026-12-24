@@ -56,6 +56,12 @@ export function formatLong(iso: ISODate): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** "Diciembre de 2026" */
+export function formatMonth(iso: ISODate): string {
+  const text = parseISODate(iso).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** "Hoy", "Ayer" o "lun, 21 dic". */
 export function formatRelative(iso: ISODate, todayIso: ISODate): string {
   const diff = daysBetween(iso, todayIso);

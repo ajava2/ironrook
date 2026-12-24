@@ -1,5 +1,5 @@
 import { startOfWeek } from './dates';
-import { completedSets, estimate1RM, isLogged, setVolume } from './oneRepMax';
+import { completedSets, estimate1RM, isLogged, isSetPR, setVolume } from './oneRepMax';
 import type { Exercise, ISODate, MuscleGroup, Workout, WorkoutSet } from './types';
 
 export type Catalog = ReadonlyMap<string, Exercise>;
@@ -124,6 +124,11 @@ export function personalRecords(workouts: readonly Workout[]): Map<string, Perso
 /** Ejercicios cuyo mejor resultado se ha superado desde `since`. La primera sesión no cuenta como récord. */
 export function recordsSince(records: ReadonlyMap<string, PersonalRecord>, since: ISODate): PersonalRecord[] {
   return [...records.values()].filter((r) => r.bestE1RMDate >= since && r.bestE1RMDate > r.firstDate);
+}
+
+/** Ejercicios de un entreno en los que alguna serie supera las marcas de antes. */
+export function brokenRecords(w: Workout, before: ReadonlyMap<string, PersonalRecord>): string[] {
+  return [...new Set(w.exercises.filter((ex) => ex.sets.some((s) => isSetPR(s, before.get(ex.exerciseId)))).map((ex) => ex.exerciseId))];
 }
 
 /** Última vez que se hizo el ejercicio: series completadas, para el "Anterior: 100 kg × 8". */

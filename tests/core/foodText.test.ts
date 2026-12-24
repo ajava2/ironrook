@@ -32,7 +32,7 @@ describe('parseFoodText', () => {
   });
 
   it('reporta lo que no reconoce', () => {
-    expect(parseFoodText('200g de quinoa', BUILTIN_FOODS).unmatched).toEqual(['200g de quinoa']);
+    expect(parseFoodText('200g de bibimbap', BUILTIN_FOODS).unmatched).toEqual(['200g de bibimbap']);
   });
 
   it('normalize quita tildes y mayúsculas', () => {

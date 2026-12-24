@@ -19,11 +19,12 @@ export function setVolume(set: Pick<WorkoutSet, 'weight' | 'reps'>): number {
   return Math.max(0, set.weight) * Math.max(0, set.reps);
 }
 
+/** Series de pesas que cuentan para volumen y marcas: hechas y sin las de calentamiento. */
 export function completedSets(sets: readonly WorkoutSet[]): WorkoutSet[] {
-  return sets.filter((s) => s.done && s.reps > 0);
+  return sets.filter((s) => s.done && s.reps > 0 && s.type !== 'warmup');
 }
 
-/** Serie hecha de cualquier clase. `completedSets` solo devuelve las de pesas. */
+/** Serie hecha de cualquier clase, calentamiento incluido. */
 export function isLogged(s: WorkoutSet): boolean {
   return s.done && (s.reps > 0 || (s.seconds ?? 0) > 0 || (s.distanceKm ?? 0) > 0);
 }
@@ -62,7 +63,7 @@ export function detectPR(
   history: ExerciseHistory | undefined,
 ): PRResult {
   const none: PRResult = { e1rm: false, volume: false, weight: false, any: false };
-  if (!history || !justCompleted.done || justCompleted.reps <= 0) return none;
+  if (!history || completedSets([justCompleted]).length === 0) return none;
   const e1rm = estimate1RM(justCompleted) > history.bestE1RM;
   const after = totalVolume(sessionSets);
   const before = after - setVolume(justCompleted);
@@ -73,6 +74,6 @@ export function detectPR(
 
 /** Insignia [PR] de una serie ya completada: supera el mejor e1RM o el peso máximo histórico. */
 export function isSetPR(set: WorkoutSet, history: ExerciseHistory | undefined): boolean {
-  if (!history || !set.done || set.reps <= 0) return false;
+  if (!history || completedSets([set]).length === 0) return false;
   return estimate1RM(set) > history.bestE1RM || set.weight > history.bestWeight;
 }

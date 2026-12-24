@@ -178,7 +178,7 @@ button {
   height: calc(var(--nav-h) + var(--safe-b));
   padding: 0 max(0px, calc(50vw - 280px)) var(--safe-b);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
 }
@@ -531,7 +531,12 @@ button.list-row:active {
   font-weight: 500;
 }
 
-.segmented button[aria-selected='true'] {
+.segmented.inset {
+  background: var(--surface-2);
+}
+
+.segmented button[aria-selected='true'],
+.segmented button[aria-pressed='true'] {
   background: var(--surface-3);
   color: var(--text);
   font-weight: 600;

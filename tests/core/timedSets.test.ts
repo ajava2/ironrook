@@ -8,7 +8,7 @@ import type { Exercise, Workout, WorkoutTemplate } from '../../src/core/types';
 import { mostTrained, personalRecords, previousSets, weeklyMinutes, weeklyVolume } from '../../src/core/volume';
 import { EXERCISE_MAP, EXERCISES } from '../../src/data/catalog';
 import { filterExercises } from '../../src/features/workout/ExercisePicker';
-import { workoutSummary } from '../../src/features/workout/WorkoutDetailSheet';
+import { workoutSummary } from '../../src/features/workout/workoutSummary';
 
 const boxing: WorkoutTemplate = {
   id: 'box',
