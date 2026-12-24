@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { searchKey } from './format';
 import { roundMacros } from './macros';
 import type { FoodItem } from './types';
 
@@ -53,12 +54,19 @@ export function parseOpenFoodFacts(barcode: string, json: unknown, now = Date.no
 const OFFSearchSchema = z.object({ products: z.array(z.record(z.string(), z.unknown())) });
 
 /** Resultados de una búsqueda por nombre. Los productos sin código o sin tabla nutricional completa se descartan. */
-export function parseOpenFoodFactsSearch(json: unknown, now = Date.now()): FoodItem[] {
+export function parseOpenFoodFactsSearch(json: unknown, query = '', now = Date.now()): FoodItem[] {
   const parsed = OFFSearchSchema.safeParse(json);
   if (!parsed.success) throw new Error('OpenFoodFacts ha dado una respuesta que no entiendo');
-  return parsed.data.products.flatMap((product) => {
+  const foods = parsed.data.products.flatMap((product) => {
     const code = String(product.code ?? '');
     const food = /^\d{6,14}$/.test(code) ? parseOpenFoodFacts(code, { product }, now) : null;
     return food && !food.name.startsWith('Producto ') ? [food] : [];
   });
+  // Llegan por popularidad: con «leche hacendado» salían antes los postres. Primero, los que lo dicen en el nombre.
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  const hits = (f: FoodItem) => {
+    const name = searchKey(f.name);
+    return words.filter((w) => name.includes(w)).length;
+  };
+  return foods.sort((a, b) => hits(b) - hits(a));
 }

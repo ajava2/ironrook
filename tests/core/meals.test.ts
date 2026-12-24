@@ -44,5 +44,7 @@ describe('searchFoods', () => {
   });
   it('lo repetido sale una vez, con la versión de la primera lista', () => {
     expect(searchFoods('arroz cocido', [[food('Arroz cocido', { grams: 250 })], db]).map((f) => f.grams)).toEqual([250]);
+    const saved = [food('Yogur', { detail: 'Hacendado' }), food('Yogur', { detail: 'Danone' })];
+    expect(searchFoods('yogur', [saved, [food('Yogur')]]).map((f) => f.detail)).toEqual(['Hacendado', 'Danone']);
   });
 });

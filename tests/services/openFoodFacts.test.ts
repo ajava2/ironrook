@@ -21,11 +21,29 @@ describe('buscar productos por nombre', () => {
     expect(url.searchParams.get('search_terms')).toBe('skyr & queso');
   });
 
+  it('pide solo lo de España y pone antes lo que lleva la palabra en el nombre', async () => {
+    reply({
+      products: [
+        { code: '8480000000001', product_name: 'Postre de chocolate', nutriments },
+        { code: '8480000000002', product_name: 'Léche entera', nutriments },
+      ],
+    });
+    expect((await searchProducts('leche hacendado')).map((f) => f.name)).toEqual(['Léche entera', 'Postre de chocolate']);
+    expect(String(vi.mocked(fetch).mock.calls[0]![0])).toContain('tag_0=spain');
+  });
+
+  it('si está saturado prueba una vez más', async () => {
+    const answers = [new Response('', { status: 503 }), new Response(JSON.stringify({ products: [] }))];
+    vi.stubGlobal('fetch', vi.fn(async () => answers.shift()!));
+    expect(await searchProducts('x')).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('explica el fallo si no hay red, no responde o contesta otra cosa', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(searchProducts('x')).rejects.toThrow('Revisa la conexión');
     reply({}, 503);
-    await expect(searchProducts('x')).rejects.toThrow('no responde');
+    await expect(searchProducts('x')).rejects.toThrow('saturado');
     reply({ error: 'raro' });
     await expect(searchProducts('x')).rejects.toThrow('no entiendo');
   });

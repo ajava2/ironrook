@@ -467,7 +467,8 @@ Muchos productos europeos solo traen energía en kJ: `kcal = kJ / 4,184`.
 **Búsqueda por nombre.** El buscador de Nutrición mira primero tus productos guardados, después lo que has comido en
 los últimos 45 días y después los alimentos de `foodDb.ts`, todo sin conexión. Solo al pulsar «Buscar en el
 supermercado» se consulta OpenFoodFacts, y lo único que se envía es el texto buscado. El producto elegido se guarda
-en `foods`. Los que no traen la tabla completa se descartan.
+en `foods`. Los que no traen la tabla completa se descartan. Se
+piden solo los que se venden en España. La web contesta 503 a ratos: se reintenta una vez y, si sigue, se avisa.
 
 ### 5.10 Sincronización: last-write-wins — `core/merge.ts`
 

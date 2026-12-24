@@ -70,18 +70,20 @@ export function recentFoods(meals: readonly MealEntry[], limit = 20): FoodChoice
 
 /**
  * Todas las palabras tienen que aparecer. Primero lo que empieza por lo buscado, y a igualdad el orden de las listas: así lo
- * que ya comes sale antes que la base general. Un mismo nombre solo sale una vez.
+ * que ya comes sale antes que la base general. Lo repetido sale una vez; los recientes no guardan la marca, así que se comparan por nombre.
  */
 export function searchFoods(query: string, lists: readonly (readonly FoodChoice[])[], limit = 30): FoodChoice[] {
   const q = searchKey(query);
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const found = new Map<string, { food: FoodChoice; rank: number }>();
+  const names = new Set<string>();
   for (const food of lists.flat()) {
     const name = searchKey(food.name);
     const text = `${name} ${searchKey(`${food.detail ?? ''} ${food.alias ?? ''}`)}`;
     const id = `${name}|${searchKey(food.detail ?? '')}`;
-    if (found.has(id) || !words.every((w) => text.includes(w))) continue;
+    if (found.has(id) || (!food.detail && names.has(name)) || !words.every((w) => text.includes(w))) continue;
+    names.add(name);
     const rank = name.startsWith(q) ? 0 : ` ${text}`.includes(` ${words[0]}`) ? 1 : 2;
     found.set(id, { food, rank });
   }
