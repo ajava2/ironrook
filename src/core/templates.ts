@@ -45,7 +45,7 @@ export type DecodeResult = { ok: true; template: WorkoutTemplate; unknown: strin
 export function decodeTemplate(text: string, newId: string, knownIds: ReadonlySet<string>): DecodeResult {
   const clean = text.trim().replace(/\s+/g, '');
   const start = clean.indexOf(PREFIX);
-  if (start < 0) return { ok: false, error: 'Ese texto no parece una rutina de Fit AI Tracker.' };
+  if (start < 0) return { ok: false, error: 'Ese texto no es un código de rutina de IronRook.' };
   let json: unknown;
   try {
     json = JSON.parse(fromBase64(clean.slice(start + PREFIX.length)));

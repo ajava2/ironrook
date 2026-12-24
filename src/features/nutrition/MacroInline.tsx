@@ -1,12 +1,20 @@
+import type { CSSProperties } from 'react';
 import type { Macros } from '../../core/types';
 
-export function MacroInline({ m, showKcal = false }: { m: Macros; showKcal?: boolean }) {
+const dot = (name: string) => ({ '--dot': `var(--${name})` }) as CSSProperties;
+
+export function MacroInline({ m }: { m: Macros }) {
   return (
     <div className="macro-inline num">
-      {showKcal && <span>{Math.round(m.kcal)} kcal</span>}
-      <span className="p">P {Math.round(m.protein)}</span>
-      <span className="c">C {Math.round(m.carbs)}</span>
-      <span className="f">G {Math.round(m.fat)}</span>
+      <span style={dot('protein')} title="Proteína">
+        P {Math.round(m.protein)} g
+      </span>
+      <span style={dot('carbs')} title="Hidratos">
+        H {Math.round(m.carbs)} g
+      </span>
+      <span style={dot('fat')} title="Grasa">
+        G {Math.round(m.fat)} g
+      </span>
     </div>
   );
 }

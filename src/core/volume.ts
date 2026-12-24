@@ -83,6 +83,8 @@ export interface PersonalRecord {
   exerciseId: string;
   bestE1RM: number;
   bestE1RMDate: ISODate;
+  /** Primera sesión con el ejercicio: es la referencia, no un récord. */
+  firstDate: ISODate;
   bestWeight: number;
   bestSessionVolume: number;
 }
@@ -97,6 +99,7 @@ export function personalRecords(workouts: readonly Workout[]): Map<string, Perso
         exerciseId: ex.exerciseId,
         bestE1RM: 0,
         bestE1RMDate: w.date,
+        firstDate: w.date,
         bestWeight: 0,
         bestSessionVolume: 0,
       };
@@ -116,6 +119,11 @@ export function personalRecords(workouts: readonly Workout[]): Map<string, Perso
     }
   }
   return records;
+}
+
+/** Ejercicios cuyo mejor resultado se ha superado desde `since`. La primera sesión no cuenta como récord. */
+export function recordsSince(records: ReadonlyMap<string, PersonalRecord>, since: ISODate): PersonalRecord[] {
+  return [...records.values()].filter((r) => r.bestE1RMDate >= since && r.bestE1RMDate > r.firstDate);
 }
 
 /** Última vez que se hizo el ejercicio: series completadas, para el "Anterior: 100 kg × 8". */

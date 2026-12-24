@@ -1,114 +1,91 @@
+/* Ocupa toda la pantalla para que el campo de texto quede siempre abajo. */
+.coach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-height: calc(100dvh - var(--safe-t) - 60px - var(--nav-h) - var(--safe-b) - var(--sp-6) - var(--sp-1));
+}
+
 .chat {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-3);
 }
 
 .bubble {
   max-width: 88%;
-  padding: 10px 13px;
-  border-radius: 16px;
-  font-size: 14px;
-  line-height: 1.45;
-  animation: fade-in 0.2s;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: 20px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
 }
 
-.bubble p {
-  margin: 0 0 6px;
+.bubble p,
+.bubble ul,
+.bubble ol {
+  margin: 0 0 var(--sp-2);
 }
 
-.bubble p:last-child {
+.bubble > :last-child {
   margin-bottom: 0;
 }
 
 .bubble ul,
 .bubble ol {
-  margin: 4px 0 6px;
   padding-left: 20px;
 }
 
 .bubble.user {
   align-self: flex-end;
-  background: var(--accent);
-  color: #04130d;
-  border-bottom-right-radius: 4px;
-  font-weight: 550;
+  background: var(--surface-3);
+  border-bottom-right-radius: 6px;
 }
 
 .bubble.assistant {
   align-self: flex-start;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-bottom-left-radius: 4px;
-}
-
-.quick-prompts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.quick-prompts button {
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.quick-prompts button:active {
-  border-color: var(--accent);
+  border-bottom-left-radius: 6px;
 }
 
 .chat-input {
   position: sticky;
-  bottom: calc(var(--nav-h) + var(--safe-b) + 8px);
+  bottom: calc(var(--nav-h) + var(--safe-b));
   display: flex;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 18px;
-  background: rgba(27, 27, 31, 0.96);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
+  align-items: flex-end;
+  gap: var(--sp-2);
+  margin: auto calc(var(--sp-4) * -1) calc(var(--sp-6) * -1);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  background: var(--bg);
 }
 
 .chat-input textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
-  border: none;
-  background: transparent;
-  outline: none;
-  padding: 8px;
+  min-height: 48px;
   max-height: 120px;
+  padding: 12px var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background: var(--surface-2);
+  outline: none;
+}
+
+.chat-input textarea:focus {
+  border-color: var(--accent);
+}
+
+.chat-input .send {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .context-box {
   white-space: pre-wrap;
-  font-family: var(--mono);
-  font-size: 11px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-xs);
   color: var(--muted);
-  max-height: 260px;
-  overflow: auto;
-  margin-top: 8px;
-}
-
-.provider-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.provider-pill .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
-}
-
-.provider-pill .dot.sim {
-  background: var(--amber);
-  box-shadow: 0 0 8px var(--amber);
 }

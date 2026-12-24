@@ -98,6 +98,20 @@ export function registerExercises(list: readonly Exercise[]): void {
   }
 }
 
+/**
+ * Deja en el catálogo solo estos ejercicios propios. Hace falta al importar una copia o borrar los
+ * datos: si no, seguirían los de antes o faltarían los nuevos hasta recargar.
+ */
+export function setCustomExercises(list: readonly Exercise[]): void {
+  for (let i = EXERCISES.length - 1; i >= 0; i--) {
+    const e = EXERCISES[i]!;
+    if (!e.id.startsWith('custom_')) continue;
+    EXERCISES.splice(i, 1);
+    EXERCISE_MAP.delete(e.id);
+  }
+  registerExercises(list);
+}
+
 export function exerciseName(id: string): string {
   return EXERCISE_MAP.get(id)?.name ?? id;
 }

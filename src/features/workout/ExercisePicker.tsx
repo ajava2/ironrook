@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
+import { searchKey } from '../../core/format';
 import type { Exercise } from '../../core/types';
 import { EXERCISE_MAP, EXERCISES, GROUP_LABEL } from '../../data/catalog';
+import { IconPlus, IconSearch } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
+import { EmptyState } from '../../ui/States';
 import { CreateExerciseSheet } from './CreateExerciseSheet';
 
 interface Props {
@@ -14,50 +17,71 @@ interface Props {
   onCreate?: (e: Exercise) => Promise<void>;
 }
 
+/** Cada palabra buscada tiene que aparecer en el nombre o en el músculo, con o sin tildes. */
+export function filterExercises(list: readonly Exercise[], query: string): Exercise[] {
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  return list
+    .filter((e) => {
+      const text = searchKey(`${e.name} ${GROUP_LABEL[e.primary]}`);
+      return words.every((w) => text.includes(w));
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+
 export function ExercisePicker({ title, options, onPick, onClose, onCreate }: Props) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
-  const ids = options ?? EXERCISES.map((e) => e.id);
-
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ids
-      .map((id) => EXERCISE_MAP.get(id))
-      .filter((e): e is NonNullable<typeof e> => e !== undefined)
-      .filter((e) => !q || e.name.toLowerCase().includes(q) || GROUP_LABEL[e.primary].toLowerCase().includes(q));
-  }, [ids, query]);
+  const all = useMemo(
+    () => (options ? options.map((id) => EXERCISE_MAP.get(id)).filter((e) => e !== undefined) : [...EXERCISES]),
+    [options],
+  );
+  const shown = useMemo(() => filterExercises(all, query), [all, query]);
+  const typed = query.trim();
 
   return (
     <Sheet title={title} onClose={onClose}>
-      {ids.length > 6 && (
-        <input
-          className="input"
-          placeholder="Buscar ejercicio o músculo…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ marginBottom: 10 }}
-        />
-      )}
-      <div className="picker-list">
-        {shown.length === 0 && <div className="empty">Ningún ejercicio coincide</div>}
+      <div className="col">
+        {all.length > 6 && (
+          <input
+            className="input"
+            type="search"
+            placeholder="Buscar ejercicio o músculo"
+            aria-label="Buscar ejercicio o músculo"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
         {onCreate && (
           <button className="btn btn-block" onClick={() => setCreating(true)}>
-            + Crear ejercicio{query.trim() ? ` "${query.trim()}"` : ''}
+            <IconPlus size={18} /> Crear ejercicio{typed ? ` "${typed}"` : ''}
           </button>
         )}
-        {shown.map((e) => (
-          <button key={e.id} className="picker-item" onClick={() => onPick(e.id)}>
-            <span>
-              <div style={{ fontWeight: 650 }}>{e.name}</div>
-              <div className="small faint">{GROUP_LABEL[e.primary]}</div>
-            </span>
-            {e.shoulderFriendly ? <span className="chip chip-accent">hombro OK</span> : <span className="chip chip-amber">precaución</span>}
-          </button>
-        ))}
+        {shown.length === 0 ? (
+          <EmptyState
+            icon={IconSearch}
+            title="No está en la lista"
+            text={onCreate ? 'Créalo con el botón de arriba y quedará guardado para siempre.' : 'Prueba con otra palabra.'}
+          />
+        ) : (
+          <div className="list">
+            {shown.map((e) => (
+              <button key={e.id} className="list-row" onClick={() => onPick(e.id)}>
+                <span className="grow">
+                  <span className="title">{e.name}</span>
+                  <br />
+                  <span className="small faint">{GROUP_LABEL[e.primary]}</span>
+                </span>
+                <span className="chevron">
+                  <IconPlus size={20} />
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {creating && onCreate && (
         <CreateExerciseSheet
-          initialName={query.trim()}
+          initialName={typed}
           onClose={() => setCreating(false)}
           onSave={async (e) => {
             await onCreate(e);

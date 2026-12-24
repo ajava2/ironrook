@@ -47,7 +47,7 @@ export interface WorkoutTemplate {
   id: string;
   name: string;
   focus: 'legs' | 'upper';
-  /** Día habitual (0=domingo … 6=sábado, como Date.getDay()). */
+  /** Día habitual (0 = lunes … 6 = domingo). */
   weekday?: number;
   /** Posición en la lista (menor = antes). */
   order?: number;

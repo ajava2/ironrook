@@ -53,12 +53,14 @@ tengas rutinas (**medido**), porque la app no distingue «cargando» de «vacío
 | F9 | Los favoritos aparecen desplazados al final (894 px): se ve «Nuevo favorito» y no los tuyos (**medido**). | A |
 | F10 | Si la app queda abierta de noche, por la mañana «Hoy» sigue siendo ayer y la comida se apunta en ayer. | A |
 | F11 | Con el mismo ejercicio dos veces en una rutina, al moverlo los números de la pantalla no siguen al ejercicio. | A |
-| F12 | «PR 30 d» cuenta como récord la primera vez de cada ejercicio (13 récords en tres semanas), en contra de la regla de la propia app. | A |
+| F12 | «PR 30 d» cuenta como récord la primera vez de cada ejercicio, en contra de la regla de la propia app. | A |
 | F13 | El cumplimiento de 7 días incluye el día en curso, a medias, y baja la media. | B |
 | F14 | Borrar una comida o un favorito es inmediato, sin deshacer. | A |
 | F15 | Los botones ±2,5 kg ignoran el salto propio de cada ejercicio. | A |
-| F16 | «Restan −200»: pasarse se enseña como número negativo. | B |
+| F16 | Si te pasas de calorías pone «restan 0» en rojo, sin decir cuánto te has pasado. | B |
 | F17 | Ajustes ofrece «Limpiar datos de demo» aunque nunca haya habido demo. | A |
+| F18 | **Comida inventada.** Sin IA, «Foto plato» propone un plato según la hora del día, no según la foto, y «Etiqueta» un producto de mentira de 120 kcal. Avisa, pero con un toque queda en tu diario. | A |
+| F19 | Sin IA y con un código que no está en la base pública no hay salida: no se pueden escribir los valores. | A |
 
 ## 3. Cosas lentas
 

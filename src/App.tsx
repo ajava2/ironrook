@@ -5,7 +5,7 @@ import { ProgressView } from './features/progress/ProgressView';
 import { SettingsView } from './features/settings/SettingsView';
 import { RestTimerDock } from './features/workout/RestTimerDock';
 import { WorkoutView } from './features/workout/WorkoutView';
-import { IconChart, IconDumbbell, IconFood, IconGear, IconSpark } from './ui/icons';
+import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconSpark } from './ui/icons';
 
 type Tab = 'workout' | 'nutrition' | 'coach' | 'progress';
 type Route = Tab | 'settings';
@@ -13,7 +13,7 @@ type Route = Tab | 'settings';
 const TABS: { id: Tab; label: string; icon: ComponentType<{ size?: number }> }[] = [
   { id: 'workout', label: 'Entreno', icon: IconDumbbell },
   { id: 'nutrition', label: 'Nutrición', icon: IconFood },
-  { id: 'coach', label: 'Coach IA', icon: IconSpark },
+  { id: 'coach', label: 'Coach', icon: IconSpark },
   { id: 'progress', label: 'Progreso', icon: IconChart },
 ];
 
@@ -45,17 +45,22 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const title = route === 'settings' ? 'Ajustes' : TABS.find((t) => t.id === route)!.label;
+  const inSettings = route === 'settings';
+  const title = inSettings ? 'Ajustes' : TABS.find((t) => t.id === route)!.label;
 
   return (
     <div className="app">
       <header className="topbar">
-        <div>
-          <div className="sub">IronRook</div>
+        <div className="lead">
+          {inSettings && (
+            <button className="icon-btn" aria-label="Volver" onClick={() => navigate(lastTab)}>
+              <IconBack />
+            </button>
+          )}
           <h1>{title}</h1>
         </div>
-        {route !== 'settings' && (
-          <button className="btn btn-ghost btn-sm" aria-label="Ajustes" onClick={() => navigate('settings')}>
+        {!inSettings && (
+          <button className="icon-btn" aria-label="Ajustes" onClick={() => navigate('settings')}>
             <IconGear />
           </button>
         )}
@@ -66,15 +71,17 @@ export function App() {
         {route === 'nutrition' && <NutritionView />}
         {route === 'coach' && <CoachView />}
         {route === 'progress' && <ProgressView />}
-        {route === 'settings' && <SettingsView onClose={() => navigate(lastTab)} />}
+        {route === 'settings' && <SettingsView />}
       </main>
 
       <RestTimerDock />
 
-      <nav className="bottom-nav">
+      <nav className="bottom-nav" aria-label="Secciones">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} aria-current={route === id ? 'page' : undefined} onClick={() => navigate(id)}>
-            <Icon size={22} />
+            <span className="icon-pill">
+              <Icon size={22} />
+            </span>
             {label}
           </button>
         ))}

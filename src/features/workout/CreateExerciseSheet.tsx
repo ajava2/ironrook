@@ -56,8 +56,8 @@ export function CreateExerciseSheet({ initialName = '', onSave, onClose }: Props
   };
 
   return (
-    <Sheet title="Crear ejercicio" onClose={onClose}>
-      <div className="editor">
+    <Sheet title="Crear ejercicio" onClose={onClose} dirty={name.trim() !== initialName.trim()}>
+      <div className="col">
         <label className="field">
           Nombre
           <input className="input" value={name} maxLength={60} placeholder="Ej: Press en máquina Hammer" onChange={(e) => setName(e.target.value)} />
@@ -75,13 +75,13 @@ export function CreateExerciseSheet({ initialName = '', onSave, onClose }: Props
         </label>
 
         <div className="field">
-          Músculos secundarios (opcional, máx. 3)
-          <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
+          También trabaja (opcional, hasta 3)
+          <div className="row wrap">
             {MUSCLE_ORDER.filter((m) => m !== primary).map((m) => (
               <button
                 key={m}
                 type="button"
-                className={`chip ${secondary.includes(m) ? 'chip-accent' : ''}`}
+                className="choice"
                 aria-pressed={secondary.includes(m)}
                 onClick={() => toggleSecondary(m)}
               >
@@ -108,13 +108,13 @@ export function CreateExerciseSheet({ initialName = '', onSave, onClose }: Props
           </label>
         </div>
 
-        <label className="row small">
+        <label className="check">
           <input type="checkbox" checked={shoulderFriendly} onChange={(e) => setShoulderFriendly(e.target.checked)} />
           Es cómodo para el hombro (sin forzar rotación interna ni por encima de la cabeza)
         </label>
 
         {error && (
-          <p className="small" style={{ color: 'var(--danger)', margin: 0 }}>
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}

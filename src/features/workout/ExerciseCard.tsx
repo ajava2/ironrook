@@ -1,27 +1,23 @@
-import { memo } from 'react';
-import { isSetPR, totalVolume, type ExerciseHistory } from '../../core/oneRepMax';
+import { memo, useState } from 'react';
+import { fmtNum } from '../../core/format';
+import { isSetPR, type ExerciseHistory } from '../../core/oneRepMax';
 import type { Exercise, WorkoutExercise, WorkoutSet } from '../../core/types';
-import { IconCheck, IconPlus, IconTrash } from '../../ui/icons';
+import { DecimalInput } from '../../ui/DecimalInput';
+import { IconCheck, IconMore, IconPlus, IconTrash, IconTrophy } from '../../ui/icons';
 
-const WEIGHT_STEP = 2.5;
+const DEFAULT_STEP = 2.5;
 
-interface ExerciseCardProps {
+export interface ExerciseCardProps {
   index: number;
   meta: Exercise | undefined;
   exercise: WorkoutExercise;
   previous: WorkoutSet[];
   record: ExerciseHistory | undefined;
-  canSwap: boolean;
   onUpdateSet: (exIdx: number, setIdx: number, patch: Partial<WorkoutSet>) => void;
   onToggleSet: (exIdx: number, setIdx: number) => void;
   onAddSet: (exIdx: number) => void;
   onRemoveSet: (exIdx: number, setIdx: number) => void;
-  onRemoveExercise: (exIdx: number) => void;
-  onSwap: (exIdx: number) => void;
-}
-
-function fmtKg(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(n * 10 === Math.round(n * 10) ? 1 : 2);
+  onMenu: (exIdx: number) => void;
 }
 
 function ExerciseCardImpl({
@@ -30,104 +26,113 @@ function ExerciseCardImpl({
   exercise,
   previous,
   record,
-  canSwap,
   onUpdateSet,
   onToggleSet,
   onAddSet,
   onRemoveSet,
-  onRemoveExercise,
-  onSwap,
+  onMenu,
 }: ExerciseCardProps) {
-  const volumePR = record && record.bestSessionVolume > 0 && totalVolume(exercise.sets) > record.bestSessionVolume;
+  // La serie en curso (la primera sin hacer) se abre sola; tocar un número abre otra.
+  const [opened, setOpened] = useState<number | null>(null);
+  const current = opened ?? exercise.sets.findIndex((s) => !s.done);
+  const step = meta?.increment ?? DEFAULT_STEP;
 
   return (
     <section className="card exercise-card">
-      <header className="spread">
+      <header>
         <div>
-          <div className="exercise-name">
-            {meta?.name ?? exercise.exerciseId}
-            {volumePR && <span className="pr-badge">PR VOL</span>}
-          </div>
+          <div className="title">{meta?.name ?? exercise.exerciseId}</div>
           <div className="small faint">
-            {record ? `Mejor e1RM ${fmtKg(record.bestE1RM)} kg` : 'Primera vez: hoy marcas la línea base'}
-            {meta && !meta.shoulderFriendly && ' · ⚠ carga hombro'}
+            {record ? `Tu mejor marca: ${fmtNum(record.bestWeight)} kg` : 'Primera vez: hoy marcas tu referencia'}
           </div>
         </div>
-        <div className="row">
-          {canSwap && (
-            <button className="btn btn-sm btn-ghost" onClick={() => onSwap(index)}>
-              Cambiar
-            </button>
-          )}
-          <button className="btn btn-sm btn-ghost" onClick={() => onRemoveExercise(index)} aria-label="Quitar ejercicio">
-            <IconTrash size={16} />
-          </button>
-        </div>
+        <button className="icon-btn" onClick={() => onMenu(index)} aria-label={`Opciones de ${meta?.name ?? 'ejercicio'}`}>
+          <IconMore />
+        </button>
       </header>
 
-      <ol className="set-list">
+      <div className="set-cols" aria-hidden="true">
+        <span>Serie</span>
+        <span>Anterior</span>
+        <span>kg</span>
+        <span>Reps</span>
+        <span />
+      </div>
+      <ol className="set-table">
         {exercise.sets.map((set, i) => {
           const prev = previous[i] ?? previous.at(-1);
           const pr = isSetPR(set, record);
+          const isCurrent = i === current;
           return (
-            <li key={i} className={`set-row${set.done ? ' done' : ''}`}>
-              <div className="set-meta small">
-                <span className="set-idx">{i + 1}</span>
-                <span className="faint">
-                  {prev ? `Anterior: ${fmtKg(prev.weight)} kg × ${prev.reps}` : 'Anterior: —'}
-                </span>
-                {pr && <span className="pr-badge">PR</span>}
-                {!set.done && exercise.sets.length > 1 && (
-                  <button className="set-remove faint" onClick={() => onRemoveSet(index, i)} aria-label="Quitar serie">
-                    ×
-                  </button>
-                )}
-              </div>
-              <div className="set-controls">
-                <div className="stepper">
-                  <button onClick={() => onUpdateSet(index, i, { weight: Math.max(0, set.weight - WEIGHT_STEP) })}>
-                    −2.5
-                  </button>
-                  <input
-                    className="num"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.5"
-                    min={0}
-                    value={set.weight}
-                    onChange={(e) => onUpdateSet(index, i, { weight: Math.max(0, Number(e.target.value) || 0) })}
-                    aria-label={`Peso serie ${i + 1}`}
-                  />
-                  <button onClick={() => onUpdateSet(index, i, { weight: set.weight + WEIGHT_STEP })}>+2.5</button>
-                </div>
-                <div className="stepper reps">
-                  <input
-                    className="num"
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    value={set.reps}
-                    onChange={(e) => onUpdateSet(index, i, { reps: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
-                    aria-label={`Repeticiones serie ${i + 1}`}
-                  />
-                  <button onClick={() => onUpdateSet(index, i, { reps: set.reps + 1 })}>+1</button>
-                </div>
+            <li key={i} className={`set-row${set.done ? ' done' : ''}${isCurrent ? ' current' : ''}`}>
+              <div className="set-line">
+                <button
+                  className={`set-idx${pr ? ' record' : ''}`}
+                  aria-label={`Serie ${i + 1}${pr ? ', récord' : ''}`}
+                  aria-expanded={isCurrent}
+                  onClick={() => setOpened(opened === i ? null : i)}
+                >
+                  {pr ? <IconTrophy size={20} /> : i + 1}
+                </button>
+                <button
+                  className="set-prev"
+                  disabled={!prev || set.done}
+                  aria-label={prev ? `Copiar lo anterior: ${fmtNum(prev.weight)} kg por ${prev.reps}` : 'Sin datos anteriores'}
+                  onClick={() => prev && onUpdateSet(index, i, { weight: prev.weight, reps: prev.reps })}
+                >
+                  {prev ? `${fmtNum(prev.weight)} × ${prev.reps}` : '—'}
+                </button>
+                <DecimalInput
+                  className="set-input"
+                  label={`Peso serie ${i + 1}`}
+                  value={set.weight}
+                  onChange={(weight) => onUpdateSet(index, i, { weight })}
+                />
+                <DecimalInput
+                  className="set-input"
+                  integer
+                  label={`Repeticiones serie ${i + 1}`}
+                  value={set.reps}
+                  onChange={(reps) => onUpdateSet(index, i, { reps })}
+                />
                 <button
                   className={`check-btn${set.done ? ' on' : ''}`}
-                  onClick={() => onToggleSet(index, i)}
+                  onClick={() => {
+                    setOpened(null);
+                    onToggleSet(index, i);
+                  }}
                   aria-pressed={set.done}
                   aria-label={`Completar serie ${i + 1}`}
                 >
                   <IconCheck size={20} />
                 </button>
               </div>
+              {isCurrent && (
+                <div className="set-tools">
+                  <button onClick={() => onUpdateSet(index, i, { weight: Math.max(0, set.weight - step) })}>−{fmtNum(step)} kg</button>
+                  <button onClick={() => onUpdateSet(index, i, { weight: set.weight + step })}>+{fmtNum(step)} kg</button>
+                  <button onClick={() => onUpdateSet(index, i, { reps: Math.max(0, set.reps - 1) })}>−1 rep</button>
+                  <button onClick={() => onUpdateSet(index, i, { reps: set.reps + 1 })}>+1 rep</button>
+                  <button
+                    className="icon-btn"
+                    disabled={exercise.sets.length === 1}
+                    aria-label={`Quitar serie ${i + 1}`}
+                    onClick={() => {
+                      setOpened(null);
+                      onRemoveSet(index, i);
+                    }}
+                  >
+                    <IconTrash size={18} />
+                  </button>
+                </div>
+              )}
             </li>
           );
         })}
       </ol>
 
-      <button className="btn btn-sm btn-ghost btn-block" onClick={() => onAddSet(index)}>
-        <IconPlus size={16} /> Añadir serie
+      <button className="btn btn-ghost btn-sm btn-block" onClick={() => onAddSet(index)}>
+        <IconPlus size={18} /> Añadir serie
       </button>
     </section>
   );
