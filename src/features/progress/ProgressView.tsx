@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { addDays, formatShort } from '../../core/dates';
-import { fmtNum, fmtSigned, parseDecimal, plural } from '../../core/format';
+import { fmtNum, fmtSigned } from '../../core/format';
 import { averageAdherence, dailyAdherence } from '../../core/progress';
 import { emaTrend, weeklyRate } from '../../core/trend';
-import type { MuscleGroup } from '../../core/types';
+import type { MuscleGroup, Workout } from '../../core/types';
 import { e1rmHistory, mostTrained, personalRecords, recordsSince, weeklyMinutes, weeklyVolume } from '../../core/volume';
 import { EXERCISE_MAP, exerciseName, GROUP_LABEL } from '../../data/catalog';
 import { useAppData, useLoad } from '../../state/AppData';
@@ -11,6 +11,10 @@ import { useToday } from '../../state/useToday';
 import { BarChart, ChartCard, Legend, LineChart, NEUTRAL_MARK, SERIES_COLORS, type LineSeries } from '../../ui/charts';
 import { IconChart } from '../../ui/icons';
 import { EmptyState, Skeleton } from '../../ui/States';
+import { ExerciseSheet } from '../workout/ExerciseSheet';
+import { MonthCalendar } from '../workout/MonthCalendar';
+import { WorkoutSheet } from '../workout/WorkoutSheet';
+import { WeightLog } from './WeightLog';
 
 const RANGES = [
   { days: 21, label: '3 semanas' },
@@ -28,6 +32,9 @@ export function ProgressView() {
   const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
   const [lift, setLift] = useState('');
   const [allRecords, setAllRecords] = useState(false);
+  const [section, setSection] = useState<'body' | 'training'>('body');
+  const [openWorkout, setOpenWorkout] = useState<Workout | null>(null);
+  const [exercise, setExercise] = useState<string | null>(null);
   const end = useToday();
   const start = addDays(end, -range);
   const domain: [string, string] = [start, end];
@@ -67,6 +74,10 @@ export function ProgressView() {
   const newRecords = recordsSince(records, addDays(end, -30));
   const empty = weights.length === 0 && workouts.length === 0 && data.meals.length === 0;
 
+  // Sin nada apuntado, lo único útil es apuntar el peso.
+  const body = empty || section === 'body';
+  const training = !empty && section === 'training';
+
   const weightSeries: LineSeries[] = [
     { id: 'raw', label: 'Cada día', color: NEUTRAL_MARK, kind: 'dots', points: inRange(weights).map((w) => ({ x: w.date, y: w.kg })) },
     { id: 'ema', label: 'Tendencia', color: SERIES_COLORS[0], kind: 'line', points: inRange(ema).map((p) => ({ x: p.date, y: p.value })) },
@@ -96,25 +107,44 @@ export function ProgressView() {
         </section>
       ) : (
         <>
-          <div className="segmented" role="tablist" aria-label="Periodo">
-            {RANGES.map((r) => (
-              <button key={r.days} role="tab" aria-selected={range === r.days} onClick={() => setRange(r.days)}>
-                {r.label}
-              </button>
-            ))}
-          </div>
-
           <div className="grid-3">
             <Tile label="Peso" value={trendNow !== undefined ? fmtNum(trendNow, 1) : '—'} detail={ema.length > 1 ? `${fmtSigned(rate)} kg/sem` : 'kg'} />
-            <Tile label="Calorías" value={lastWeek.length > 0 ? `${averageAdherence(lastWeek)} %` : '—'} detail="del objetivo, 7 días" />
+            <Tile label="Calorías" value={lastWeek.length > 0 ? `${averageAdherence(lastWeek)} %` : '—'} detail="media de 7 días" />
             <Tile label="Récords" value={workouts.length > 0 ? String(newRecords.length) : '—'} detail="en 30 días" />
           </div>
         </>
       )}
 
-      <WeightLog today={end} current={weights.find((w) => w.date === end)?.kg} />
+      {!empty && (
+        <>
+          <div className="segmented" role="tablist" aria-label="Qué ver">
+            <button role="tab" aria-selected={section === 'body'} onClick={() => setSection('body')}>
+              Peso y comida
+            </button>
+            <button role="tab" aria-selected={section === 'training'} onClick={() => setSection('training')}>
+              Entreno
+            </button>
+          </div>
+          <div className="choice-strip" role="group" aria-label="Periodo">
+            {RANGES.map((r) => (
+              <button key={r.days} className="choice" aria-pressed={range === r.days} onClick={() => setRange(r.days)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-      {weights.length > 0 && (
+      {body && <WeightLog today={end} current={weights.find((w) => w.date === end)?.kg} last={weights.at(-1)?.kg} />}
+
+      {training && workouts.length === 0 && (
+        <section className="card">
+          <EmptyState icon={IconChart} title="Aún no hay entrenos" text="Cuando termines el primero, aquí verás tu calendario, tu volumen y tus marcas." />
+        </section>
+      )}
+      {training && workouts.length > 0 && <MonthCalendar workouts={workouts} today={end} onOpen={setOpenWorkout} />}
+
+      {body && weights.length > 0 && (
         <ChartCard title="Peso corporal" subtitle="La línea quita el ruido de cada día: agua, sal y comidas.">
           <Legend
             items={[
@@ -150,7 +180,7 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {adherenceDays.length > 0 && (
+      {body && adherenceDays.length > 0 && (
         <ChartCard title="Calorías frente a tu objetivo" subtitle="Solo salen los días en los que apuntaste algo.">
           <BarChart
             bars={adherenceDays.map((d) => ({
@@ -169,7 +199,7 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {totalVolume.length > 0 && (
+      {training && totalVolume.length > 0 && (
         <ChartCard title="Series de pesas por semana" subtitle="Sin contar las de calentamiento.">
           <select className="input" aria-label="Músculo" value={muscle} onChange={(e) => setMuscle(e.target.value as MuscleGroup | '')}>
             <option value="">Todos los músculos</option>
@@ -198,7 +228,7 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {minutes.length > 0 && (
+      {training && minutes.length > 0 && (
         <ChartCard title="Boxeo, cardio y tiempo por semana" subtitle="Minutos de trabajo, sin contar los descansos.">
           <BarChart
             bars={minutes.map((v) => ({ key: v.weekStart, x: formatShort(v.weekStart), value: v.minutes, title: `Semana del ${formatShort(v.weekStart)}` }))}
@@ -210,7 +240,7 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {lifts.length > 0 && (
+      {training && lifts.length > 0 && (
         <ChartCard title="Fuerza" subtitle="Lo máximo que podrías levantar una vez, calculado con tus series (kg).">
           <select className="input" aria-label="Ejercicio" value={lift} onChange={(e) => setLift(e.target.value)}>
             <option value="">Los que más haces</option>
@@ -233,7 +263,7 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {sortedRecords.length > 0 && (
+      {training && sortedRecords.length > 0 && (
         <section className="card">
           <h2 className="section-title">Tus mejores marcas</h2>
           <table className="data-table">
@@ -248,7 +278,9 @@ export function ProgressView() {
               {sortedRecords.slice(0, allRecords ? undefined : RECORDS_SHOWN).map((r) => (
                 <tr key={r.exerciseId}>
                   <td>
-                    {exerciseName(r.exerciseId)}
+                    <button className="link-title" onClick={() => setExercise(r.exerciseId)}>
+                      {exerciseName(r.exerciseId)}
+                    </button>
                     <div className="tiny faint">{formatShort(r.bestE1RMDate)}</div>
                   </td>
                   <td className="num strong">{fmtNum(r.bestWeight)} kg</td>
@@ -264,6 +296,9 @@ export function ProgressView() {
           )}
         </section>
       )}
+
+      {openWorkout && <WorkoutSheet workout={openWorkout} onClose={() => setOpenWorkout(null)} />}
+      {exercise && <ExerciseSheet id={exercise} onClose={() => setExercise(null)} />}
     </>
   );
 }
@@ -275,43 +310,5 @@ function Tile({ label, value, detail }: { label: string; value: string; detail: 
       <div className="value num">{value}</div>
       <div className="tiny faint">{detail}</div>
     </div>
-  );
-}
-
-function WeightLog({ today, current }: { today: string; current: number | undefined }) {
-  const { repo, invalidate, toast } = useAppData();
-  const [text, setText] = useState('');
-
-  const save = async () => {
-    const kg = parseDecimal(text);
-    if (kg === undefined || kg < 30 || kg > 300) {
-      toast('Escribe un peso entre 30 y 300 kg', 'error');
-      return;
-    }
-    await repo.saveWeight(today, kg);
-    setText('');
-    invalidate();
-    toast(`Peso de hoy: ${fmtNum(kg)} kg`, 'success');
-  };
-
-  return (
-    <section className="card">
-      <label className="field">
-        {current === undefined ? '¿Cuánto pesas hoy?' : `Hoy: ${plural(current, 'kg', 'kg')}. Escribe otro para corregirlo.`}
-        <span className="row">
-          <input
-            className="input num"
-            inputMode="decimal"
-            placeholder="kg"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void save()}
-          />
-          <button className="btn btn-primary" onClick={() => void save()} disabled={!text.trim()}>
-            Guardar
-          </button>
-        </span>
-      </label>
-    </section>
   );
 }

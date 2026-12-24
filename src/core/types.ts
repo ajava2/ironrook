@@ -72,7 +72,11 @@ export interface WorkoutTemplate {
   exercises: TemplateExercise[];
 }
 
+/** Sin tipo = serie normal. Las de calentamiento no cuentan para récords, volumen ni 1RM. */
+export type SetType = 'warmup' | 'failure' | 'drop';
+
 export interface WorkoutSet {
+  type?: SetType;
   weight: number;
   reps: number;
   done: boolean;
@@ -94,6 +98,8 @@ export interface WorkoutExercise {
   exerciseId: string;
   restSec: number;
   sets: WorkoutSet[];
+  /** Nota de la rutina, para tenerla delante al entrenar. */
+  note?: string;
   /** Solo mientras corre; no pasa al historial. */
   timer?: ExerciseTimer;
 }
@@ -107,6 +113,8 @@ export interface Workout {
   startedAt: number;
   finishedAt?: number;
   exercises: WorkoutExercise[];
+  /** Comentario libre al terminar. */
+  note?: string;
   updatedAt: number;
   demo?: boolean;
 }
@@ -126,12 +134,16 @@ export interface MealItem extends Macros {
   grams: number;
 }
 
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
 export type MealSource = 'quick' | 'photo' | 'barcode' | 'label' | 'text' | 'manual';
 
 export interface MealEntry {
   id: string;
   date: ISODate;
   time: string; // HH:MM
+  /** Sin momento (comidas antiguas) se deduce de la hora: ver `slotOf`. */
+  slot?: MealSlot;
   name: string;
   source: MealSource;
   items: MealItem[];
@@ -154,7 +166,20 @@ export interface BodyWeight {
   demo?: boolean;
 }
 
+export type Sex = 'male' | 'female';
+export type Activity = 'low' | 'light' | 'medium' | 'high';
+export type GoalPace = 'lose' | 'keep' | 'gain';
+
+/** Respuestas de la calculadora de objetivos, para no preguntarlas cada vez. */
+export interface BodyInfo {
+  sex: Sex;
+  age: number;
+  activity: Activity;
+  pace: GoalPace;
+}
+
 export interface Profile {
+  body?: BodyInfo;
   heightCm: number;
   weightKg: number;
   goal: string;

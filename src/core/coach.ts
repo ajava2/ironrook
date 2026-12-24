@@ -1,7 +1,7 @@
 import { addDays, formatWeekday } from './dates';
 import { fmtNum, fmtSigned } from './format';
 import { sumMacros } from './macros';
-import { estimate1RM } from './oneRepMax';
+import { completedSets, estimate1RM } from './oneRepMax';
 import { rankByRemaining } from './suggest';
 import type { DailyTargets } from './targets';
 import { describeTimed, kindOf } from './sets';
@@ -27,7 +27,7 @@ function bestSetLine(w: Workout, catalog: Catalog): string {
     .map((ex) => {
       const timed = ex.sets.filter((s) => s.done && (s.seconds || s.distanceKm));
       if (timed.length > 0) return `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${describeTimed(timed)}`;
-      const best = ex.sets.filter((s) => s.done).sort((a, b) => estimate1RM(b) - estimate1RM(a))[0];
+      const best = completedSets(ex.sets).sort((a, b) => estimate1RM(b) - estimate1RM(a))[0];
       return best ? `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${best.weight}×${best.reps}` : null;
     })
     .filter(Boolean)

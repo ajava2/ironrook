@@ -57,6 +57,9 @@ ironrook/
     │   ├── trend.ts           media móvil exponencial y pendiente por mínimos cuadrados
     │   ├── session.ts         crear y cerrar un entreno a partir de una plantilla
     │   ├── progress.ts        cumplimiento calórico diario
+    │   ├── habits.ts          semana, racha, rutina que toca y series por músculo
+    │   ├── energy.ts          calculadora de calorías y macros (Mifflin-St Jeor)
+    │   ├── meals.ts           momentos del día, alimentos recientes y buscador
     │   ├── suggest.ts         ranking de comidas según los macros que faltan
     │   ├── coach.ts           prompt de sistema del coach y respuestas locales
     │   ├── foodText.ts        parser de texto libre ("120 g de arroz") sin IA
@@ -93,14 +96,17 @@ ironrook/
     │   └── useEngels.ts       configuración de Engels y cuándo se reintenta
     │
     ├── features/              PANTALLAS (una carpeta por pestaña)
-    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos
+    │   ├── today/             portada: calorías, rutina que toca, semana y peso
+    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos,
+    │   │                      resumen al terminar, corregir un entreno, historial de un ejercicio, calendario
     │   ├── people/            elegir, añadir y quitar personas
-    │   ├── nutrition/         favoritos, foto, código de barras, etiqueta, texto
+    │   ├── nutrition/         momentos del día, buscador, favoritos, foto, código de barras, etiqueta, texto
     │   ├── coach/             chat y consultas rápidas
     │   ├── progress/          gráficas y récords
     │   └── settings/          perfil, IA, Engels, copias de seguridad, sincronización
     │
-    ├── ui/                    componentes genéricos (Sheet, gráficas, iconos, Markdown)
+    ├── ui/                    componentes genéricos (Sheet, gráficas, iconos, Markdown) y `useBackToClose`:
+    │                          el botón atrás cierra la hoja de arriba en vez de salir de la pantalla
     └── styles/global.css      tokens de diseño y piezas base
 ```
 
@@ -363,7 +369,8 @@ peso, lo que indica que por encima de unas 12 repeticiones deja de ser fiable. S
 | Peso | `peso de la serie > peso máximo histórico` |
 | Volumen | `Σ peso·reps de hoy en ese ejercicio > mejor sesión previa` |
 
-Sin historial no se marca nada: la primera sesión es la línea base, no un récord.
+Sin historial no se marca nada: la primera sesión es la línea base, no un récord. Las series marcadas como
+**calentamiento** no cuentan para nada de esto (`completedSets`).
 
 ### 5.4 Series efectivas y volumen — `core/volume.ts`
 
@@ -457,6 +464,11 @@ si faltan 120 g. Se ordena de menor a mayor error.
 
 Muchos productos europeos solo traen energía en kJ: `kcal = kJ / 4,184`.
 
+**Búsqueda por nombre.** El buscador de Nutrición mira primero tus productos guardados, después lo que has comido en
+los últimos 45 días y después los alimentos de `foodDb.ts`, todo sin conexión. Solo al pulsar «Buscar en el
+supermercado» se consulta OpenFoodFacts, y lo único que se envía es el texto buscado. El producto elegido se guarda
+en `foods`. Los que no traen la tabla completa se descartan.
+
 ### 5.10 Sincronización: last-write-wins — `core/merge.ts`
 
 Cada registro lleva `updatedAt`. Al fusionar dos listas, para cada id gana el `updatedAt` mayor. La
@@ -472,6 +484,25 @@ buscarlo antes.
 
 Usa `mulberry32`, un generador pseudoaleatorio de 32 bits con semilla. Misma semilla, mismos números:
 el generador es idéntico en cada instalación y los tests pueden comprobarlo.
+
+### 5.12 Calculadora de objetivos — `core/energy.ts`
+
+```
+reposo    = 10·kg + 6,25·cm − 5·años + 5 (hombre) o − 161 (mujer)        Mifflin-St Jeor
+gasto     = reposo · {1,2 | 1,375 | 1,55 | 1,725}                         según cuánto te mueves
+objetivo  = gasto · {0,82 perder | 1 mantener | 1,1 ganar}                redondeado a 50 kcal
+proteína  = {2 | 1,6 | 1,8} g/kg, como mucho el 35 % de las kcal
+grasa     = 0,9 g/kg, como mucho el 30 %          hidratos = lo que queda
+```
+
+Nunca propone menos de 1.500 kcal (hombre) o 1.200 (mujer). La fórmula es de adultos: a un menor de 18 no se le
+propone comer menos de lo que gasta. Es una estimación, y los objetivos se pueden seguir poniendo a mano.
+
+### 5.13 Racha y rutina que toca — `core/habits.ts`
+
+La racha son semanas seguidas (de lunes a domingo) con algún entreno; la semana en curso suma si ya has entrenado,
+pero no la rompe si aún no. «Hoy toca» es la rutina con ese día de la semana; si no hay, la que hace más que no
+haces de entre las que no tienen día.
 
 ---
 
@@ -537,8 +568,8 @@ npm run test:watch  # modo vigilancia mientras se programa
 |---|---|
 | `tests/core/` | Atwater y escalado, Epley y récords, objetivo dinámico, EMA y pendiente, volumen por semana ISO, esquemas zod y `extractJson`, parser de texto, sesiones, coach, cumplimiento, CSV, fusión LWW, códigos de rutina y ejercicios propios |
 | `tests/data/` | Repositorio contra IndexedDB simulada: siembra, índices, copias, reinicio, plantillas y ejercicios propios |
-| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa; envío, cola y reintento de Engels |
-| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado, y cambio de persona y conexión con Engels en la app completa |
+| `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa; envío, cola y reintento de Engels; búsqueda en OpenFoodFacts |
+| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado; en la app completa, cambio de persona, conexión con Engels, comidas, entrenos, ajustes y botón atrás |
 | `tests/editor.test.tsx`, `tests/createExercise.test.tsx` | Pantallas: crear y editar rutinas, crear un ejercicio desde el selector |
 
 ---
@@ -622,7 +653,7 @@ Content-Type: application/json
 |---|---|
 | `fecha` | día del entreno, hora local |
 | `tipo` | `pesas`, `asaltos`, `tiempo`, `cardio`, o `mixto` si hay ejercicios de varias clases |
-| `series` | series marcadas como hechas |
+| `series` | series marcadas como hechas, también las de calentamiento |
 | `duracionMin` | minutos desde que se empieza hasta «Terminar» |
 
 No sale nada más: ni el nombre de la rutina (es texto libre), ni los ejercicios, ni los pesos. El resumen se
@@ -645,7 +676,8 @@ construye campo a campo en `core/engels.ts` y un test falla si aparece uno de m�
                                             └──── se queda ◄─────────┴─ fallo (red, 15 s sin respuesta, no 2xx)
 ```
 
-- Guarda solo los ids; el resumen se calcula al enviar. Un entreno borrado mientras espera ya no se envía.
+- Guarda solo los ids; el resumen se calcula al enviar. Un entreno borrado mientras espera ya no se envía, y uno
+  corregido sale corregido. Corregir uno que ya se envió no lo vuelve a enviar.
 - Se reintenta al abrir la app, al volver a ella, al recuperar la conexión, cada 5 minutos con la app abierta, al
   guardar la conexión y con «Reintentar ahora». Con la app cerrada no hay reintentos.
 - Va del más antiguo al más nuevo y para en el primer fallo. No caduca.

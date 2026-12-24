@@ -4,27 +4,30 @@ import { NutritionView } from './features/nutrition/NutritionView';
 import { Avatar, PeopleSheet } from './features/people/PeopleSheet';
 import { ProgressView } from './features/progress/ProgressView';
 import { SettingsView } from './features/settings/SettingsView';
+import { TodayView } from './features/today/TodayView';
 import { RestTimerDock } from './features/workout/RestTimerDock';
 import { WorkoutView } from './features/workout/WorkoutView';
 import { useAppData } from './state/AppData';
 import { useEngelsRetry } from './state/useEngels';
-import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconSpark } from './ui/icons';
+import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconHome, IconSpark } from './ui/icons';
 
-type Tab = 'workout' | 'nutrition' | 'coach' | 'progress';
+type Tab = 'today' | 'workout' | 'nutrition' | 'coach' | 'progress';
 type Route = Tab | 'settings';
 
 const TABS: { id: Tab; label: string; icon: ComponentType<{ size?: number }> }[] = [
+  { id: 'today', label: 'Hoy', icon: IconHome },
   { id: 'workout', label: 'Entreno', icon: IconDumbbell },
   { id: 'nutrition', label: 'Nutrición', icon: IconFood },
-  { id: 'coach', label: 'Coach', icon: IconSpark },
   { id: 'progress', label: 'Progreso', icon: IconChart },
+  { id: 'coach', label: 'Coach', icon: IconSpark },
 ];
 
 /** La ruta vive en el hash: funciona en GitHub Pages sin reescrituras y el botón atrás del móvil la respeta. */
 function readRoute(): Route {
-  const hash = window.location.hash.replace('#', '');
+  // Lo que va tras la barra es cosa de la pantalla: `nutrition/add` abre el buscador.
+  const hash = window.location.hash.replace('#', '').split('/')[0];
   if (hash === 'settings') return 'settings';
-  return TABS.some((t) => t.id === hash) ? (hash as Tab) : 'workout';
+  return TABS.some((t) => t.id === hash) ? (hash as Tab) : 'today';
 }
 
 function navigate(route: Route) {
@@ -36,7 +39,7 @@ export function App() {
   const { person } = useAppData();
   useEngelsRetry();
   const [choosing, setChoosing] = useState(false);
-  const [lastTab, setLastTab] = useState<Tab>('workout');
+  const [lastTab, setLastTab] = useState<Tab>('today');
 
   useEffect(() => {
     if (route !== 'settings') setLastTab(route);
@@ -78,6 +81,7 @@ export function App() {
       </header>
 
       <main className="view" key={route}>
+        {route === 'today' && <TodayView />}
         {route === 'workout' && <WorkoutView />}
         {route === 'nutrition' && <NutritionView />}
         {route === 'coach' && <CoachView />}

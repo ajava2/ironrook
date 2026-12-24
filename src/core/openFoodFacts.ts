@@ -49,3 +49,16 @@ export function parseOpenFoodFacts(barcode: string, json: unknown, now = Date.no
     updatedAt: now,
   };
 }
+
+const OFFSearchSchema = z.object({ products: z.array(z.record(z.string(), z.unknown())) });
+
+/** Resultados de una búsqueda por nombre. Los productos sin código o sin tabla nutricional completa se descartan. */
+export function parseOpenFoodFactsSearch(json: unknown, now = Date.now()): FoodItem[] {
+  const parsed = OFFSearchSchema.safeParse(json);
+  if (!parsed.success) throw new Error('OpenFoodFacts ha dado una respuesta que no entiendo');
+  return parsed.data.products.flatMap((product) => {
+    const code = String(product.code ?? '');
+    const food = /^\d{6,14}$/.test(code) ? parseOpenFoodFacts(code, { product }, now) : null;
+    return food && !food.name.startsWith('Producto ') ? [food] : [];
+  });
+}

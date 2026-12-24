@@ -223,3 +223,108 @@
   gap: var(--sp-3);
   font-weight: 600;
 }
+
+/* ---------- Buscar y momentos del día ---------- */
+
+.food-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.food-bar .icon-btn {
+  color: var(--accent-text);
+}
+
+.search-button {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex: 1;
+  min-height: 52px;
+  padding: 0 var(--sp-3);
+  color: var(--muted);
+  text-align: left;
+}
+
+.search-field {
+  position: relative;
+}
+
+.search-field svg {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.search-field .input {
+  padding-left: 44px;
+}
+
+.slot-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 56px;
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+}
+
+.slot-head .section-title {
+  flex: 1;
+}
+
+.slot .list-row {
+  border-top: 1px solid var(--border);
+}
+
+.slot .repeat {
+  min-height: 48px;
+  color: var(--accent-text);
+}
+
+.slot .repeat .grow {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent-text);
+}
+
+button.add-mark {
+  width: var(--tap);
+  height: var(--tap);
+  background-clip: content-box;
+  padding: 2px;
+}
+
+.grams-input {
+  width: 68px;
+  height: var(--tap);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  text-align: center;
+  font-weight: 600;
+  outline: none;
+}
+
+.grams-input:focus {
+  border-color: var(--accent);
+}
+
+.sheet .action-btn {
+  background: var(--surface-2);
+}

@@ -17,6 +17,7 @@ import { useConfirm } from '../../ui/Confirm';
 import { DecimalInput } from '../../ui/DecimalInput';
 import { downloadFile } from '../../ui/download';
 import { IconChevron } from '../../ui/icons';
+import { EnergySheet } from './EnergySheet';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -57,7 +58,7 @@ export function SettingsView() {
       <DataSection />
       {/* El servidor no distingue personas: sincronizar a dos mezclaría sus datos. */}
       {person.id === MAIN_ID && <SyncSection />}
-      <p className="tiny faint center">IronRook 1.2 · Tus datos se guardan solo en este dispositivo</p>
+      <p className="tiny faint center">IronRook 1.3 · Tus datos se guardan solo en este dispositivo</p>
     </>
   );
 }
@@ -67,6 +68,7 @@ export function SettingsView() {
 function ProfileSection() {
   const { profile, person, people, setProfile, toast } = useAppData();
   const [draft, setDraft] = useState<Profile>(profile);
+  const [calculating, setCalculating] = useState(false);
   // Al importar una copia o borrar los datos, el formulario tiene que enseñar lo nuevo.
   useEffect(() => setDraft(profile), [profile]);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -93,6 +95,9 @@ function ProfileSection() {
   return (
     <section className="card col">
       <h2 className="section-title">{people.length > 1 ? `Objetivos de ${person.name}` : 'Tú y tus objetivos'}</h2>
+      <button className="btn" onClick={() => setCalculating(true)}>
+        Calcular mis calorías
+      </button>
       <div className="grid-2">
         {num('Altura (cm)', draft.heightCm, (n) => set('heightCm', n))}
         {num('Peso (kg)', draft.weightKg, (n) => set('weightKg', n))}
@@ -130,6 +135,7 @@ function ProfileSection() {
       <button className="btn btn-primary" disabled={!changed} onClick={() => void save()}>
         Guardar
       </button>
+      {calculating && <EnergySheet onClose={() => setCalculating(false)} />}
     </section>
   );
 }
@@ -234,7 +240,8 @@ function AISection() {
         <button
           className="btn btn-primary"
           onClick={() => {
-            save(draft);
+            const { pocketbaseUrl: _url, pocketbaseEmail: _email, ...ai } = draft;
+            save(ai);
             toast('Configuración guardada', 'success');
           }}
         >
@@ -495,7 +502,7 @@ function SyncSection() {
             onClick={() =>
               void run(async () => {
                 await pbLogin(url, email, password);
-                save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
+                save({ pocketbaseUrl: url, pocketbaseEmail: email });
                 setPassword('');
                 setLogged(true);
                 toast('Sesión iniciada', 'success');
@@ -510,7 +517,7 @@ function SyncSection() {
           disabled={busy || !url}
           onClick={() =>
             void run(async () => {
-              save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
+              save({ pocketbaseUrl: url, pocketbaseEmail: email });
               const r = await syncWithPocketBase(url, repo);
               invalidate();
               toast(`Sincronizado: ${r.pushed} enviados, ${r.pulled} recibidos`, 'success');

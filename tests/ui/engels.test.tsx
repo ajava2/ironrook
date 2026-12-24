@@ -44,6 +44,7 @@ describe('conectar con Engels', () => {
       </AppDataProvider>,
     );
 
+    go('workout');
     await train(user);
     expect(fetchMock).not.toHaveBeenCalled();
 

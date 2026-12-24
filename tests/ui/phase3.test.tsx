@@ -129,6 +129,7 @@ describe('varias personas', () => {
         </RestTimerProvider>
       </AppDataProvider>,
     );
+    act(() => void (window.location.hash = 'workout'));
     await user.click(await screen.findByRole('button', { name: /Crear rutina/ }));
     await user.type(screen.getByLabelText('Nombre'), 'La mía');
     await user.click(screen.getByRole('button', { name: /Añadir ejercicio/ }));
