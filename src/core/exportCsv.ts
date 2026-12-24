@@ -1,5 +1,5 @@
 import { toCSV } from './csv';
-import { estimate1RM } from './oneRepMax';
+import { estimate1RM, isLogged } from './oneRepMax';
 import type { BodyWeight, MealEntry, Workout } from './types';
 import type { Catalog } from './volume';
 
@@ -22,15 +22,16 @@ export function mealsToCSV(meals: readonly MealEntry[]): string {
   ]);
 }
 
-/** Una fila por serie completada, con su e1RM ya calculado. */
+/** Una fila por serie completada, con su e1RM ya calculado. Duración y distancia solo salen si hay alguna. */
 export function setsToCSV(workouts: readonly Workout[], catalog: Catalog): string {
   const rows = [...workouts]
     .sort((a, b) => a.date.localeCompare(b.date))
     .flatMap((w) =>
       w.exercises.flatMap((ex) =>
-        ex.sets.filter((s) => s.done).map((s, i) => ({ w, ex, s, n: i + 1 })),
+        ex.sets.filter(isLogged).map((s, i) => ({ w, ex, s, n: i + 1 })),
       ),
     );
+  const timed = rows.some((r) => r.s.seconds || r.s.distanceKm);
   return toCSV(rows, [
     { header: 'fecha', value: (r) => r.w.date },
     { header: 'sesion', value: (r) => r.w.name },
@@ -40,6 +41,12 @@ export function setsToCSV(workouts: readonly Workout[], catalog: Catalog): strin
     { header: 'reps', value: (r) => r.s.reps },
     { header: 'e1rm_kg', value: (r) => estimate1RM(r.s) },
     { header: 'volumen_kg', value: (r) => r.s.weight * r.s.reps },
+    ...(timed
+      ? [
+          { header: 'duracion_s', value: (r: (typeof rows)[number]) => r.s.seconds },
+          { header: 'distancia_km', value: (r: (typeof rows)[number]) => r.s.distanceKm },
+        ]
+      : []),
   ]);
 }
 

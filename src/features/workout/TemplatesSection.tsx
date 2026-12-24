@@ -2,14 +2,15 @@ import { useMemo, useState } from 'react';
 import { formatRelative, weekdayIndex } from '../../core/dates';
 import { plural } from '../../core/format';
 import { uid } from '../../core/id';
-import { decodeTemplate, encodeTemplate, moveItem } from '../../core/templates';
-import type { Workout, WorkoutTemplate } from '../../core/types';
-import { exerciseName, EXERCISE_MAP } from '../../data/catalog';
+import { describeTarget } from '../../core/sets';
+import { decodeTemplate, duplicateTemplate, encodeTemplate, moveItem } from '../../core/templates';
+import type { Exercise, Workout, WorkoutTemplate } from '../../core/types';
+import { exerciseName, EXERCISE_MAP, EXERCISES, registerExercises } from '../../data/catalog';
 import { useAppData } from '../../state/AppData';
 import { useToday } from '../../state/useToday';
 import { ActionSheet } from '../../ui/ActionSheet';
 import { useConfirm } from '../../ui/Confirm';
-import { IconDown, IconDumbbell, IconEdit, IconMore, IconPlus, IconShare, IconTrash, IconUp } from '../../ui/icons';
+import { IconCopy, IconDown, IconDumbbell, IconEdit, IconMore, IconPlus, IconShare, IconTrash, IconUp } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
 import { EmptyState } from '../../ui/States';
 import { TemplateEditor } from './TemplateEditor';
@@ -59,6 +60,16 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
     invalidate();
     setDialog(null);
     toast('Rutina borrada', 'info', { label: 'Deshacer', run: () => void repo.saveTemplate(t).then(invalidate) });
+  };
+
+  const duplicate = async (t: WorkoutTemplate, index: number) => {
+    const copy = duplicateTemplate(t, uid('tpl'), templates.map((x) => x.name));
+    await repo.saveTemplate(copy);
+    const ids = templates.map((x) => x.id);
+    ids.splice(index + 1, 0, copy.id);
+    await repo.saveTemplateOrder(ids);
+    invalidate();
+    toast(`Creada «${copy.name}»`, 'success', { label: 'Editar', run: () => setDialog({ kind: 'edit', template: { ...copy, order: index + 1 } }) });
   };
 
   const move = async (index: number, to: number) => {
@@ -111,7 +122,9 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
                 <IconMore />
               </button>
             </div>
-            <p className="small muted exercise-summary">{tpl.exercises.map((e) => exerciseName(e.exerciseId)).join(', ')}</p>
+            <p className="small muted exercise-summary">
+              {tpl.exercises.map((e) => exerciseName(e.exerciseId) + (e.workSec === undefined ? '' : ` ${describeTarget(e)}`)).join(', ')}
+            </p>
             <div className="row">
               <button className="btn btn-primary grow" onClick={() => onStart(tpl)}>
                 Empezar
@@ -130,6 +143,7 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
           onClose={() => setDialog(null)}
           actions={[
             { label: 'Editar', icon: IconEdit, run: () => setDialog({ kind: 'edit', template: selected }) },
+            { label: 'Duplicar', icon: IconCopy, run: () => void duplicate(selected, dialog.index) },
             { label: 'Compartir', icon: IconShare, run: () => setDialog({ kind: 'share', template: selected }) },
             { label: 'Subir en la lista', icon: IconUp, disabled: dialog.index === 0, run: () => void move(dialog.index, dialog.index - 1) },
             {
@@ -155,7 +169,9 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
       {dialog?.kind === 'share' && <ShareSheet template={dialog.template} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'import' && (
         <ImportSheet
-          onImport={async (t) => {
+          onImport={async (t, custom) => {
+            // Primero sus ejercicios propios: la rutina los nombra por su código.
+            registerExercises(await Promise.all(custom.map((e) => repo.saveCustomExercise(e))));
             await repo.saveTemplate({ ...t, order: templates.length });
             invalidate();
             setDialog(null);
@@ -170,7 +186,7 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
 
 function ShareSheet({ template, onClose }: { template: WorkoutTemplate; onClose: () => void }) {
   const { toast } = useAppData();
-  const code = encodeTemplate(template);
+  const code = encodeTemplate(template, EXERCISES.filter((e) => e.id.startsWith('custom_')));
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   const copy = async () => {
@@ -210,7 +226,7 @@ function ShareSheet({ template, onClose }: { template: WorkoutTemplate; onClose:
   );
 }
 
-function ImportSheet({ onImport, onClose }: { onImport: (t: WorkoutTemplate) => void; onClose: () => void }) {
+function ImportSheet({ onImport, onClose }: { onImport: (t: WorkoutTemplate, custom: Exercise[]) => void; onClose: () => void }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const { toast } = useAppData();
@@ -225,15 +241,15 @@ function ImportSheet({ onImport, onClose }: { onImport: (t: WorkoutTemplate) => 
     }
     if (r.unknown.length > 0) {
       toast(`${r.unknown.length} ejercicio(s) no existen en tu app y se han quitado`, 'warn');
-      const kept = r.template.exercises.filter((e) => known.has(e.exerciseId));
+      const kept = r.template.exercises.filter((e) => !r.unknown.includes(e.exerciseId));
       if (kept.length === 0) {
         setError('Ningún ejercicio de esa rutina existe en tu app.');
         return;
       }
-      onImport({ ...r.template, exercises: kept });
+      onImport({ ...r.template, exercises: kept }, r.custom);
       return;
     }
-    onImport(r.template);
+    onImport(r.template, r.custom);
   };
 
   return (

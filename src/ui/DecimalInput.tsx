@@ -10,6 +10,7 @@ interface Props {
   max?: number;
   className?: string;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 const show = (n: number) => (n === 0 ? '' : fmtNum(n).replace(/\./g, ''));
@@ -19,7 +20,7 @@ const show = (n: number) => (n === 0 ? '' : fmtNum(n).replace(/\./g, ''));
  * borrar dejaba un 0 fijo y "22,5" acababa siendo 225. Aquí el 0 se enseña como campo vacío y se
  * aceptan coma y punto.
  */
-export function DecimalInput({ value, onChange, label, integer = false, max = 9999, className = '', placeholder = '0' }: Props) {
+export function DecimalInput({ value, onChange, label, integer = false, max = 9999, className = '', placeholder = '0', disabled }: Props) {
   const [text, setText] = useState(() => show(value));
 
   // Si el valor cambia desde fuera (botones ±, copiar la serie anterior), manda el valor nuevo.
@@ -36,6 +37,7 @@ export function DecimalInput({ value, onChange, label, integer = false, max = 99
       enterKeyHint="done"
       aria-label={label}
       placeholder={placeholder}
+      disabled={disabled}
       value={text}
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}

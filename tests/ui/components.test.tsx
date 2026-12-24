@@ -15,6 +15,13 @@ import { Sheet } from '../../src/ui/Sheet';
 
 afterEach(cleanup);
 
+describe('niceTicks', () => {
+  it('al contar series o minutos no hay decimales', () => {
+    expect(niceTicks(0, 1, 4, 1)).toEqual([0, 1]);
+    expect(niceTicks(0, 3, 4, 1)).toEqual([0, 1, 2, 3]);
+  });
+});
+
 describe('DecimalInput', () => {
   function Harness({ onValue }: { onValue: (n: number) => void }) {
     const [v, setV] = useState(100);

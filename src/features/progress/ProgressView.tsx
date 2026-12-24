@@ -3,8 +3,9 @@ import { addDays, formatShort } from '../../core/dates';
 import { fmtNum, fmtSigned, parseDecimal, plural } from '../../core/format';
 import { averageAdherence, dailyAdherence } from '../../core/progress';
 import { emaTrend, weeklyRate } from '../../core/trend';
-import { e1rmHistory, personalRecords, recordsSince, weeklyVolume } from '../../core/volume';
-import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
+import type { MuscleGroup } from '../../core/types';
+import { e1rmHistory, mostTrained, personalRecords, recordsSince, weeklyMinutes, weeklyVolume } from '../../core/volume';
+import { EXERCISE_MAP, exerciseName, GROUP_LABEL } from '../../data/catalog';
 import { useAppData, useLoad } from '../../state/AppData';
 import { useToday } from '../../state/useToday';
 import { BarChart, ChartCard, Legend, LineChart, NEUTRAL_MARK, SERIES_COLORS, type LineSeries } from '../../ui/charts';
@@ -17,12 +18,15 @@ const RANGES = [
   { days: 90, label: '3 meses' },
 ] as const;
 
-const KEY_LIFTS = ['v_squat', 'smith_squat', 'hack_squat'];
+const LIFTS_SHOWN = 3;
+const MUSCLES = (Object.keys(GROUP_LABEL) as MuscleGroup[]).filter((m) => m !== 'cardio' && m !== 'full_body');
 const RECORDS_SHOWN = 6;
 
 export function ProgressView() {
   const { profile } = useAppData();
   const [range, setRange] = useState<number>(21);
+  const [muscle, setMuscle] = useState<MuscleGroup | ''>('');
+  const [lift, setLift] = useState('');
   const [allRecords, setAllRecords] = useState(false);
   const end = useToday();
   const start = addDays(end, -range);
@@ -41,10 +45,15 @@ export function ProgressView() {
     () => (data ? dailyAdherence(data.meals, data.workouts, profile, EXERCISE_MAP) : []),
     [data, profile],
   );
+  const recent = useMemo(() => (data?.workouts ?? []).filter((w) => w.date >= start), [data, start]);
+  const totalVolume = useMemo(() => weeklyVolume(recent, EXERCISE_MAP, 'all').filter((v) => v.sets > 0), [recent]);
   const volume = useMemo(
-    () => weeklyVolume((data?.workouts ?? []).filter((w) => w.date >= start), EXERCISE_MAP).filter((v) => v.sets > 0),
-    [data, start],
+    () => (muscle ? weeklyVolume(recent, EXERCISE_MAP, new Set([muscle])).filter((v) => v.sets > 0) : totalVolume),
+    [recent, muscle, totalVolume],
   );
+  const minutes = useMemo(() => weeklyMinutes(recent), [recent]);
+  // De todo el historial, no del periodo: así cada ejercicio conserva su color al cambiar de fechas.
+  const lifts = useMemo(() => mostTrained(data?.workouts ?? []), [data]);
   const records = useMemo(() => personalRecords(data?.workouts ?? []), [data]);
 
   if (!data) return <Skeleton heights={[48, 90, 72, 260]} />;
@@ -63,7 +72,7 @@ export function ProgressView() {
     { id: 'ema', label: 'Tendencia', color: SERIES_COLORS[0], kind: 'line', points: inRange(ema).map((p) => ({ x: p.date, y: p.value })) },
   ];
 
-  const liftSeries: LineSeries[] = KEY_LIFTS.map((id, i) => ({
+  const liftSeries: LineSeries[] = (lift ? [lift] : lifts.slice(0, LIFTS_SHOWN)).map((id, i) => ({
     id,
     label: exerciseName(id),
     color: SERIES_COLORS[i]!,
@@ -160,27 +169,67 @@ export function ProgressView() {
         </ChartCard>
       )}
 
-      {volume.length > 0 && (
-        <ChartCard title="Series de pierna por semana" subtitle="Sin contar las de calentamiento.">
+      {totalVolume.length > 0 && (
+        <ChartCard title="Series de pesas por semana" subtitle="Sin contar las de calentamiento.">
+          <select className="input" aria-label="Músculo" value={muscle} onChange={(e) => setMuscle(e.target.value as MuscleGroup | '')}>
+            <option value="">Todos los músculos</option>
+            {MUSCLES.map((m) => (
+              <option key={m} value={m}>
+                {GROUP_LABEL[m]}
+              </option>
+            ))}
+          </select>
+          {volume.length === 0 ? (
+            <p className="small muted">Nada de {GROUP_LABEL[muscle as MuscleGroup].toLowerCase()} en este periodo.</p>
+          ) : (
+            <BarChart
+              bars={volume.map((v) => ({
+                key: v.weekStart,
+                x: formatShort(v.weekStart),
+                value: v.sets,
+                title: `Semana del ${formatShort(v.weekStart)} · ${fmtNum(v.tonnage)} kg en total`,
+              }))}
+              color={SERIES_COLORS[0]}
+              unit="series"
+              label=""
+              ariaLabel="Series por semana"
+            />
+          )}
+        </ChartCard>
+      )}
+
+      {minutes.length > 0 && (
+        <ChartCard title="Boxeo, cardio y tiempo por semana" subtitle="Minutos de trabajo, sin contar los descansos.">
           <BarChart
-            bars={volume.map((v) => ({
-              key: v.weekStart,
-              x: formatShort(v.weekStart),
-              value: v.sets,
-              title: `Semana del ${formatShort(v.weekStart)} · ${fmtNum(v.tonnage)} kg en total`,
-            }))}
+            bars={minutes.map((v) => ({ key: v.weekStart, x: formatShort(v.weekStart), value: v.minutes, title: `Semana del ${formatShort(v.weekStart)}` }))}
             color={SERIES_COLORS[0]}
-            unit="series"
+            unit="min"
             label=""
-            ariaLabel="Series de pierna por semana"
+            ariaLabel="Minutos de boxeo, cardio y trabajo por tiempo cada semana"
           />
         </ChartCard>
       )}
 
-      {liftSeries.length > 0 && (
+      {lifts.length > 0 && (
         <ChartCard title="Fuerza" subtitle="Lo máximo que podrías levantar una vez, calculado con tus series (kg).">
-          <Legend items={liftSeries.map((s) => ({ label: s.label, color: s.color, kind: 'line' as const }))} />
-          <LineChart series={liftSeries} domain={domain} unit="kg" endLabels ariaLabel="Evolución de tu fuerza máxima estimada" />
+          <select className="input" aria-label="Ejercicio" value={lift} onChange={(e) => setLift(e.target.value)}>
+            <option value="">Los que más haces</option>
+            {[...lifts]
+              .sort((a, b) => exerciseName(a).localeCompare(exerciseName(b), 'es'))
+              .map((id) => (
+                <option key={id} value={id}>
+                  {exerciseName(id)}
+                </option>
+              ))}
+          </select>
+          {liftSeries.length === 0 ? (
+            <p className="small muted">Sin series en este periodo. Prueba con uno más largo.</p>
+          ) : (
+            <>
+              <Legend items={liftSeries.map((s) => ({ label: s.label, color: s.color, kind: 'line' as const }))} />
+              <LineChart series={liftSeries} domain={domain} unit="kg" endLabels ariaLabel="Evolución de tu fuerza máxima estimada" />
+            </>
+          )}
         </ChartCard>
       )}
 

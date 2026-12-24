@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { MAIN_ID } from '../data/people';
 import { beep, vibrate } from '../ui/feedback';
+import { useAppData } from './AppData';
 
 interface RestTimerValue {
   /** Marca de tiempo (ms) en la que acaba el descanso, o null si no hay temporizador. */
@@ -13,13 +15,15 @@ interface RestTimerValue {
 }
 
 const RestTimerContext = createContext<RestTimerValue | null>(null);
-const STORAGE_KEY = 'fit.restTimer';
+/** Cada persona tiene su descanso: el de una no debe sonar en el entreno de otra. */
+const storageKey = (personId: string) => (personId === MAIN_ID ? 'fit.restTimer' : `fit.restTimer.${personId}`);
 
 /**
  * El temporizador guarda la hora de fin, no los segundos restantes: así sigue siendo exacto
  * aunque el navegador congele la pestaña en segundo plano o se recargue la página.
  */
 export function RestTimerProvider({ children }: { children: ReactNode }) {
+  const STORAGE_KEY = storageKey(useAppData().person.id);
   const [state, setState] = useState<{ endsAt: number | null; duration: number }>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as { endsAt: number; duration: number } | null;
@@ -39,7 +43,7 @@ export function RestTimerProvider({ children }: { children: ReactNode }) {
     } catch {
       /* noop */
     }
-  }, [state]);
+  }, [state, STORAGE_KEY]);
 
   useEffect(() => {
     if (!state.endsAt) return;

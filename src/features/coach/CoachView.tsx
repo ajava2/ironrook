@@ -2,15 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildCoachSystemPrompt,
   localDinnerAdvice,
-  localLegAnalysis,
-  localShoulderSwap,
+  localProgress,
+  localSwap,
   type CoachSnapshot,
 } from '../../core/coach';
 import { addDays } from '../../core/dates';
 import { fmtNum } from '../../core/format';
 import { uid } from '../../core/id';
 import type { BodyWeight, ChatMessage, Favorite, Workout } from '../../core/types';
-import { EXERCISE_MAP, SHOULDER_SAFE_SWAPS, TEMPLATES } from '../../data/catalog';
+import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import type { AIMessage } from '../../services/ai';
 import { useAppData, useQuery } from '../../state/AppData';
 import { useAISettings } from '../../state/useAISettings';
@@ -21,9 +21,10 @@ import { IconChart, IconChevron, IconFood, IconInfo, IconSend, IconSpark, IconSw
 import { Markdown } from '../../ui/Markdown';
 import { Sheet } from '../../ui/Sheet';
 import { EmptyState } from '../../ui/States';
+import { ExercisePicker } from '../workout/ExercisePicker';
 import './coach.css';
 
-type Intent = { kind: 'dinner' } | { kind: 'legs' } | { kind: 'swap'; exerciseId: string } | { kind: 'free' };
+type Intent = { kind: 'dinner' } | { kind: 'progress' } | { kind: 'swap'; exerciseId: string } | { kind: 'free' };
 
 const HISTORY_WINDOW = 12;
 
@@ -67,10 +68,10 @@ export function CoachView() {
     switch (intent.kind) {
       case 'dinner':
         return localDinnerAdvice(snapshot);
-      case 'legs':
-        return localLegAnalysis(snapshot, EXERCISE_MAP);
+      case 'progress':
+        return localProgress(snapshot, EXERCISE_MAP);
       case 'swap':
-        return localShoulderSwap(intent.exerciseId, EXERCISE_MAP, SHOULDER_SAFE_SWAPS);
+        return localSwap(intent.exerciseId, EXERCISE_MAP);
       case 'free':
         return [
           'Sin IA conectada solo sé responder a las preguntas rápidas de arriba.',
@@ -114,10 +115,6 @@ export function CoachView() {
       setPending(false);
     }
   };
-
-  const swapCandidates = TEMPLATES.flatMap((t) => t.exercises.map((e) => e.exerciseId)).filter(
-    (id, i, arr) => arr.indexOf(id) === i && id in SHOULDER_SAFE_SWAPS,
-  );
 
   const clear = async () => {
     const ok = await confirm({ title: '¿Borrar la conversación?', confirmLabel: 'Borrar', danger: true });
@@ -165,16 +162,16 @@ export function CoachView() {
             <IconChevron size={20} />
           </span>
         </button>
-        <button className="list-row" onClick={() => void send('Analiza mi progresión de pierna de este mes', { kind: 'legs' })}>
+        <button className="list-row" onClick={() => void send('Analiza mi progresión de este mes', { kind: 'progress' })}>
           <IconChart size={20} />
-          <span className="title grow">Mi progresión de pierna este mes</span>
+          <span className="title grow">Mi progresión este mes</span>
           <span className="chevron">
             <IconChevron size={20} />
           </span>
         </button>
         <button className="list-row" onClick={() => setSwapPicker(true)}>
           <IconSwap size={20} />
-          <span className="title grow">Cambiar un ejercicio que me molesta en el hombro</span>
+          <span className="title grow">Cambiar un ejercicio por otro</span>
           <span className="chevron">
             <IconChevron size={20} />
           </span>
@@ -234,25 +231,14 @@ export function CoachView() {
       )}
 
       {swapPicker && (
-        <Sheet title="¿Qué ejercicio te molesta?" onClose={() => setSwapPicker(false)}>
-          <div className="list">
-            {swapCandidates.map((id) => {
-              const e = EXERCISE_MAP.get(id)!;
-              return (
-                <button
-                  key={id}
-                  className="list-row"
-                  onClick={() => {
-                    setSwapPicker(false);
-                    void send(`Sustituye ${e.name} por un ejercicio que no cargue el hombro`, { kind: 'swap', exerciseId: id });
-                  }}
-                >
-                  <span className="title">{e.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Sheet>
+        <ExercisePicker
+          title="¿Cuál quieres cambiar?"
+          onClose={() => setSwapPicker(false)}
+          onPick={(id) => {
+            setSwapPicker(false);
+            void send(`¿Por qué ejercicio puedo cambiar ${exerciseName(id)}?`, { kind: 'swap', exerciseId: id });
+          }}
+        />
       )}
     </div>
   );

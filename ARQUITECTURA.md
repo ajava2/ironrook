@@ -36,7 +36,8 @@ ironrook/
 ├── public/                    iconos de la app (se copian tal cual a dist/)
 ├── tests/                     tests automáticos
 │   ├── core/                  matemáticas y lógica pura
-│   ├── data/                  repositorio sobre IndexedDB simulada
+│   ├── data/                  repositorio y personas sobre IndexedDB simulada
+│   ├── ui/                    componentes, reloj de asaltos y cambio de persona
 │   └── *.test.tsx             pantallas (editor de rutinas, crear ejercicio)
 └── src/
     ├── main.tsx               monta React, registra el service worker y pide almacenamiento persistente
@@ -45,10 +46,13 @@ ironrook/
     ├── core/                  LÓGICA PURA. Sin React, sin navegador, sin red.
     │   ├── types.ts           modelo de dominio (Workout, MealEntry, Macros…)
     │   ├── schemas.ts         esquemas zod (plantillas, ejercicios propios, copias) y extractor de JSON
-    │   ├── templates.ts       mover ejercicios y codificar/decodificar el código de una rutina
+    │   ├── templates.ts       mover ejercicios, duplicar una rutina y leer/escribir su código
+    │   ├── sets.ts            clases de ejercicio (pesas, asaltos, tiempo, cardio) y cómo se leen sus series
+    │   ├── intervals.ts       reloj de asaltos: en qué fase toca estar a partir de la hora de inicio
+    │   ├── format.ts          números, tiempos y búsqueda sin tildes, en español
     │   ├── macros.ts          Atwater, escalado por gramos, restantes, adherencia
     │   ├── oneRepMax.ts       Epley y detección de récords
-    │   ├── volume.ts          series efectivas, volumen semanal, historial de e1RM
+    │   ├── volume.ts          series efectivas, volumen y minutos por semana, historial de e1RM
     │   ├── targets.ts         objetivo dinámico (extra en día de pierna)
     │   ├── trend.ts           media móvil exponencial y pendiente por mínimos cuadrados
     │   ├── session.ts         crear y cerrar un entreno a partir de una plantilla
@@ -63,7 +67,8 @@ ironrook/
     │
     ├── data/                  PERSISTENCIA Y DATOS DE REFERENCIA
     │   ├── db.ts              esquema de IndexedDB y migraciones
-    │   ├── repository.ts      único acceso a IndexedDB (leer, guardar, copias, reinicio)
+    │   ├── repository.ts      único acceso a los datos de una persona (leer, guardar, copias, reinicio)
+    │   ├── people.ts          quién usa la app en este dispositivo y qué base tiene cada uno
     │   ├── catalog.ts         catálogo de ejercicios; los propios se registran al arrancar
     │   ├── foodDb.ts          alimentos base por 100 g (modo sin IA)
     │   ├── defaults.ts        perfil inicial y comidas favoritas
@@ -79,13 +84,14 @@ ironrook/
     │   └── settings.ts        claves y URLs en localStorage
     │
     ├── state/                 PEGAMENTO ENTRE DATOS Y REACT
-    │   ├── AppData.tsx        abre la BD, siembra, carga ejercicios propios y expone repo/perfil/avisos
+    │   ├── AppData.tsx        abre la BD de la persona activa, siembra y expone repo/perfil/personas/avisos
     │   ├── RestTimer.tsx      temporizador de descanso global
     │   ├── useDaySummary.ts   comidas + entrenos + objetivo dinámico de un día
     │   └── useAISettings.ts   configuración de IA reactiva
     │
     ├── features/              PANTALLAS (una carpeta por pestaña)
-    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, temporizador
+    │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos
+    │   ├── people/            elegir, añadir y quitar personas
     │   ├── nutrition/         favoritos, foto, código de barras, etiqueta, texto
     │   ├── coach/             chat y consultas rápidas
     │   ├── progress/          gráficas y récords
@@ -107,8 +113,8 @@ Las flechas indican "puede importar a". Nunca al revés.
 ```
 
 - `core/` no importa nada del resto, por eso se prueba en Node sin navegador.
-- `data/repository.ts` es el único módulo que habla con IndexedDB. Cambiar el almacenamiento
-  implica tocar solo ese fichero.
+- Solo `data/` habla con IndexedDB: `repository.ts` con los datos y `people.ts` con la lista de
+  personas. Cambiar el almacenamiento implica tocar solo esos ficheros.
 - `services/` encapsula la red. Las pantallas no hacen `fetch` directamente.
 
 ---
@@ -155,12 +161,25 @@ Las flechas indican "puede importar a". Nunca al revés.
   `customExercises` y llama a `registerExercises()`. Los ids propios empiezan por `custom_` y no
   pueden pisar a los del catálogo base.
 - Un ejercicio nuevo se crea desde el selector (`CreateExerciseSheet`): nombre, músculo principal,
-  secundarios (máximo 3), equipo, incremento de peso y si es amable con el hombro. Todo pasa por
-  `CustomExerciseSchema` antes de guardarse.
-- **Código de rutina**: `FITAI1:` + JSON en base64 con `{ name, focus, weekday, exercises }`
-  (`core/templates.ts`). Al pegarlo se valida con `TemplateSchema`, se genera un id nuevo y los
-  ejercicios que no existan en el catálogo se descartan avisando al usuario. El prefijo `FITAI1`
+  secundarios (máximo 3), equipo e incremento de peso. Si no es de pesas, solo nombre y clase. Todo
+  pasa por `CustomExerciseSchema` antes de guardarse.
+- **Código de rutina**: `FITAI1:` + JSON en base64 con `{ name, weekday, exercises, custom }`
+  (`core/templates.ts`). `custom` son los ejercicios propios que usa: se guardan antes que la rutina. Al pegarlo se valida con `TemplateSchema`, se genera un id nuevo y los
+  ejercicios que no existan ni vengan en el código se descartan avisando al usuario. El prefijo `FITAI1`
   se mantiene por compatibilidad con los códigos ya compartidos.
+
+- `focus` (pierna o torso) solo queda en rutinas y entrenos antiguos. Es opcional y no se usa.
+
+**Ejercicios que no son de pesas** (`core/sets.ts`). `Exercise.kind` es `strength`, `rounds`, `time` o
+`cardio`; si falta, es de pesas. En la rutina, los que van por tiempo llevan `workSec` (y `distanceKm`);
+en el entreno, cada serie guarda `seconds` y `distanceKm` con `reps = 0`. Como `completedSets` exige
+repeticiones, quedan fuera de récords, 1RM y volumen sin ningún caso especial; `isLogged` es la que
+acepta las dos.
+
+**Reloj de asaltos** (`core/intervals.ts`, `features/workout/useIntervalClock.ts`). El ejercicio en
+curso guarda `timer: { startedAt, pausedAt, from }` y `intervalAt(plan, segundos)` calcula la fase. No
+hay cuenta atrás que se pueda perder: tras una recarga o con el móvil bloqueado, se pone al día. Pausar
+adelanta `startedAt`; saltar un asalto apunta lo que ha durado de verdad.
 
 ### 3.3 Foto del plato
 
@@ -173,7 +192,7 @@ Las flechas indican "puede importar a". Nunca al revés.
           │
           ▼
  analyzeMealPhoto(client, image)                      services/nutritionAI.ts
-   ├─ client == null (sin clave) ──► plato simulado según la hora (modo simulación)
+   ├─ sin clave: la pantalla no llega aquí; ofrece conectar la IA o escribir los valores
    └─ GeminiClient.json(system, prompt, image)        services/ai/gemini.ts
           │  POST generativelanguage.googleapis.com/v1beta/models/<modelo>:generateContent
           │  body: { contents:[{parts:[{inlineData:{mimeType,data}}, {text: prompt}]}],
@@ -228,7 +247,7 @@ se encuentra sin red.
           │                                    │ error o sin clave
           │                                    ▼
           │                         coach local determinista:
-          │                         localDinnerAdvice / localLegAnalysis / localShoulderSwap
+          │                         localDinnerAdvice / localProgress / localSwap
           ▼
  repo.saveChatMessage()  ──►  IndexedDB · store "chat"
 ```
@@ -266,6 +285,13 @@ IndexedDB es una base de datos clave-valor transaccional del navegador. Cada "ta
  meta              (clave externa)   —              perfil · entreno activo · marcas de sincronización
 ```
 
+**Varias personas** (`data/people.ts`). Cada una tiene su propia base con este mismo esquema: la primera
+usa `fit-ai-tracker` y las demás `fit-ai-tracker--<id>`. La lista está en otra base pequeña,
+`ironrook-people`, y la persona activa en `localStorage`. Al cambiar, `AppData` cierra una base, abre la
+otra y vuelve a montar las pantallas (`key` = id de la persona), así que no queda estado de la anterior.
+La clave de IA es del dispositivo y se comparte. `fit_records` no guarda de quién es cada registro, y por
+eso la sincronización solo aparece para la primera persona.
+
 El nombre interno de la base (`fit-ai-tracker`) se conserva a propósito: cambiarlo haría que los
 dispositivos que ya tienen datos abrieran una base vacía.
 
@@ -279,7 +305,7 @@ dispositivos que ya tienen datos abrieran una base vacía.
   escribe dentro de una sola: o entra la copia entera o no entra nada. Los campos añadidos después
   (`templates`, `customExercises`) llevan `.default([])`, por lo que las copias antiguas siguen
   funcionando.
-- **Datos de ejemplo**: llevan `demo: true`. "Limpiar datos de demo" recorre los stores con un
+- **Datos de ejemplo**: llevan `demo: true`. "Quitar los datos de ejemplo" recorre los stores con un
   cursor y borra solo esos registros. En una instalación nueva no se crean.
 - **Fuera de IndexedDB**: las claves de API y URLs (`localStorage`, `services/settings.ts`). Por eso
   nunca acaban en una copia de seguridad exportada.
@@ -353,7 +379,7 @@ El volumen semanal agrupa por **semana ISO** (lunes a domingo): `startOfWeek` ca
 ```
 series_pierna = Σ series efectivas cuyo músculo principal ∈ {cuádriceps, femoral, glúteo, aductores, gemelo}
 
-si series_pierna ≥ umbral (12 por defecto):
+con un extra de 200 kcal y series_pierna ≥ umbral (12 por defecto):
     kcal_objetivo   = 2400 + 200            = 2600
     carbos_objetivo = 280 + 200 / 4         = 330 g
 ```
@@ -361,6 +387,7 @@ si series_pierna ≥ umbral (12 por defecto):
 El extra va entero a carbohidratos, porque una sesión de pierna de volumen alto es la que más
 glucógeno vacía. Una sesión de torso no lo activa. El entreno **en curso** ya cuenta, así que el
 objetivo de Nutrición sube mientras se entrena. Tanto el extra como el umbral se cambian en Ajustes.
+En una instalación nueva el extra es 0: hay que activarlo.
 
 ### 5.6 Tendencia de peso: media móvil exponencial de 7 días — `core/trend.ts`
 
@@ -467,7 +494,7 @@ líneas.
 - **Sin "thinking"** en Gemini 2.5 Flash (`thinkingBudget: 0`): para estimar un plato no aporta y
   duplica la latencia.
 - **Modo simulación** (sin clave): el texto se desglosa con el parser local contra `data/foodDb.ts`
-  (funciona de verdad); la foto propone el plato típico de esa hora para poder probar el flujo; el
+  (funciona de verdad); con la foto y la etiqueta la app no se inventa nada, ofrece escribir los valores; el
   coach responde las consultas rápidas con reglas y los datos del día.
 - **Claves de cada usuario**: cada persona usa la suya. Se guarda en el `localStorage` del navegador
   y no entra en la base de datos, ni en las copias, ni en el repositorio. Ofrecer IA sin que cada
@@ -476,7 +503,7 @@ líneas.
 - **Privacidad**: la foto y el contexto del día solo salen del móvil hacia el proveedor configurado.
 
 Clave gratuita de Gemini: <https://aistudio.google.com/apikey> → "Create API key" → pegarla en
-Ajustes → Inteligencia artificial → "Probar conexión".
+Ajustes → Inteligencia artificial → "Probar".
 
 ---
 
@@ -508,6 +535,7 @@ npm run test:watch  # modo vigilancia mientras se programa
 | `tests/core/` | Atwater y escalado, Epley y récords, objetivo dinámico, EMA y pendiente, volumen por semana ISO, esquemas zod y `extractJson`, parser de texto, sesiones, coach, cumplimiento, CSV, fusión LWW, códigos de rutina y ejercicios propios |
 | `tests/data/` | Repositorio contra IndexedDB simulada: siembra, índices, copias, reinicio, plantillas y ejercicios propios |
 | `tests/services/` | Formato de las peticiones a Gemini/Groq/Ollama y flujo de nutrición con IA falsa |
+| `tests/ui/` | Campos numéricos, hojas, buscador, reloj de asaltos con el tiempo simulado y cambio de persona en la app completa |
 | `tests/editor.test.tsx`, `tests/createExercise.test.tsx` | Pantallas: crear y editar rutinas, crear un ejercicio desde el selector |
 
 ---
@@ -547,7 +575,7 @@ verse a la segunda apertura.
 | `updatedAt` | Number |
 
 4. Reglas de API (list/view/create/update): `@request.auth.id != ""`.
-5. En la app: Ajustes → Sincronización → URL, email, contraseña → "Sincronizar ahora".
+5. En la app: Ajustes → Sincronizar con tu servidor → dirección, correo, contraseña → "Sincronizar".
 
 Si la app se sirve por HTTPS (Netlify) y PocketBase por HTTP en la red local, el navegador bloquea la
 petición por *mixed content*: PocketBase tiene que ir detrás de HTTPS (Caddy, Tailscale) o la app
@@ -564,8 +592,9 @@ abrirse desde el propio servidor.
   limitar la estimación.
 - **Volumen por grupo muscular**: solo cuenta el músculo principal. Contar los secundarios a 0,5
   series daría una imagen más fiel.
-- **Códigos de rutina**: no incluyen la definición de los ejercicios propios, solo su id. Al
-  importarlos en otro dispositivo, un ejercicio propio que allí no exista se descarta.
+- **Reloj de asaltos**: suena mientras la app está a la vista en la pestaña Entreno. Con la pantalla
+  bloqueada o en otra pestaña el navegador no deja sonar; al volver, el reloj se pone al día.
+- **Personas**: no hay contraseña, y solo la primera puede sincronizar con PocketBase.
 - **Ejercicios propios**: se pueden crear, pero todavía no editar ni borrar desde la app.
 - **Estimación visual de raciones**: la IA acierta el tipo de alimento mucho mejor que los gramos,
   por eso existe la pantalla de revisión con deslizadores.

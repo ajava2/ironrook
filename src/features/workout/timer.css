@@ -1,0 +1,227 @@
+/* ---------- Ejercicios por tiempo ---------- */
+
+.duration {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.duration input {
+  width: 0;
+  flex: 1;
+  height: 48px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+  outline: none;
+}
+
+.duration:focus-within {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.duration input:disabled,
+.input:disabled {
+  color: var(--faint);
+  opacity: 1;
+}
+
+.editor-ex .duration {
+  background: var(--surface-3);
+}
+
+.timed-fields .input {
+  text-align: center;
+  font-weight: 600;
+}
+
+.rounds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.rounds button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.rounds button.on {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.live .num {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+/* ---------- Reloj a pantalla completa ---------- */
+
+.round-timer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  padding: var(--safe-t) var(--sp-4) calc(var(--safe-b) + var(--sp-6));
+  background: var(--bg);
+  outline: none;
+  transition: background 0.25s var(--ease);
+}
+
+.round-timer.work {
+  background: #064e3b;
+}
+
+.round-timer.rest {
+  background: #451a03;
+}
+
+.round-timer.paused {
+  background: var(--surface-2);
+}
+
+.round-timer header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: 60px;
+  margin-left: calc(var(--sp-3) * -1);
+}
+
+.round-timer .face {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  text-align: center;
+}
+
+.round-timer .phase {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+/* El único número fuera de la escala: tiene que leerse a tres metros. */
+.round-timer .clock {
+  font-size: min(36vw, 38vh, 260px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.round-timer .big-check {
+  color: var(--accent-text);
+}
+
+.round-timer .next {
+  min-height: 1.5em;
+  color: var(--text);
+  opacity: 0.85;
+}
+
+.round-timer .dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-2);
+  max-width: 320px;
+  margin-top: var(--sp-4);
+}
+
+.round-timer .dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+.round-timer .dots .now {
+  border-color: #fff;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.round-timer .dots .done {
+  border-color: #fff;
+  background: #fff;
+}
+
+.round-timer footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--sp-8);
+}
+
+.round-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 64px;
+  font-size: var(--fs-sm);
+}
+
+.round-btn span {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.round-btn.main span {
+  background: #fff;
+  color: #0d0f11;
+}
+
+.cardio-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr var(--tap);
+  gap: var(--sp-2);
+  align-items: end;
+}
+
+.cardio-row .input,
+.cardio-row .check-btn {
+  height: 48px;
+}
+
+.cardio-row > p {
+  grid-column: 1 / -1;
+}
+
+.check-btn:disabled {
+  opacity: 0.4;
+}

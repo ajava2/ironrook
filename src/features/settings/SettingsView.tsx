@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { today } from '../../core/dates';
 import { mealsToCSV, setsToCSV, weightsToCSV } from '../../core/exportCsv';
-import { fmtNum } from '../../core/format';
+import { fmtNum, searchKey } from '../../core/format';
 import { kcalFromMacros } from '../../core/macros';
 import type { Profile } from '../../core/types';
 import { EXERCISE_MAP } from '../../data/catalog';
+import { MAIN_ID } from '../../data/people';
 import { createAIClient } from '../../services/ai';
 import { getPbToken, pbLogin, pbLogout, syncWithPocketBase } from '../../services/pocketbase';
 import type { AIProviderId, AISettings } from '../../services/settings';
@@ -44,13 +45,15 @@ function Disclosure({ title, status, children }: { title: string; status: string
 }
 
 export function SettingsView() {
+  const { person } = useAppData();
   return (
     <>
       <ProfileSection />
       <AISection />
       <DataSection />
-      <SyncSection />
-      <p className="tiny faint center">IronRook 1.1 · Tus datos se guardan solo en este dispositivo</p>
+      {/* El servidor no distingue personas: sincronizar a dos mezclaría sus datos. */}
+      {person.id === MAIN_ID && <SyncSection />}
+      <p className="tiny faint center">IronRook 1.2 · Tus datos se guardan solo en este dispositivo</p>
     </>
   );
 }
@@ -58,7 +61,7 @@ export function SettingsView() {
 /* ------------------------------------------------------------------ */
 
 function ProfileSection() {
-  const { profile, setProfile, toast } = useAppData();
+  const { profile, person, people, setProfile, toast } = useAppData();
   const [draft, setDraft] = useState<Profile>(profile);
   // Al importar una copia o borrar los datos, el formulario tiene que enseñar lo nuevo.
   useEffect(() => setDraft(profile), [profile]);
@@ -85,12 +88,12 @@ function ProfileSection() {
 
   return (
     <section className="card col">
-      <h2 className="section-title">Tú y tus objetivos</h2>
+      <h2 className="section-title">{people.length > 1 ? `Objetivos de ${person.name}` : 'Tú y tus objetivos'}</h2>
       <div className="grid-2">
         {num('Altura (cm)', draft.heightCm, (n) => set('heightCm', n))}
         {num('Peso (kg)', draft.weightKg, (n) => set('weightKg', n))}
       </div>
-      <Field label="Qué buscas" hint="El coach lo tiene en cuenta al responderte.">
+      <Field label="Qué buscas" hint="El coach lo tiene en cuenta. Cuéntale también lesiones o lo que no comes.">
         <input className="input" value={draft.goal} maxLength={200} onChange={(e) => set('goal', e.target.value)} />
       </Field>
       <div className="grid-2">
@@ -241,14 +244,17 @@ function AISection() {
 /* ------------------------------------------------------------------ */
 
 function DataSection() {
-  const { repo, reload, toast } = useAppData();
+  const { repo, person, people, reload, toast } = useAppData();
   const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
   const hasDemo = useLoad(async (r) => (await r.allWorkouts()).some((w) => w.demo) || (await r.allWeights()).some((w) => w.demo), []);
 
+  // Con varias personas, el fichero dice de quién es.
+  const who = people.length > 1 ? `-${searchKey(person.name).replace(/[^a-z0-9]+/g, '-')}` : '';
+
   const exportJson = async () => {
     const backup = await repo.exportBackup();
-    downloadFile(`ironrook-copia-${today()}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    downloadFile(`ironrook-copia${who}-${today()}.json`, JSON.stringify(backup, null, 2), 'application/json');
     toast('Copia descargada. Guárdala fuera del móvil.', 'success');
   };
 
@@ -256,7 +262,7 @@ function DataSection() {
     const backup = await repo.exportBackup();
     const csv =
       kind === 'comidas' ? mealsToCSV(backup.meals) : kind === 'series' ? setsToCSV(backup.workouts, EXERCISE_MAP) : weightsToCSV(backup.weights);
-    downloadFile(`ironrook-${kind}-${today()}.csv`, csv, 'text/csv;charset=utf-8');
+    downloadFile(`ironrook-${kind}${who}-${today()}.csv`, csv, 'text/csv;charset=utf-8');
   };
 
   const importJson = async (file: File) => {
@@ -291,7 +297,7 @@ function DataSection() {
 
   const resetAll = async () => {
     const ok = await confirm({
-      title: '¿Borrar todos tus datos?',
+      title: people.length > 1 ? `¿Borrar todos los datos de ${person.name}?` : '¿Borrar todos tus datos?',
       text: 'Entrenos, rutinas, comidas, peso y conversación. No se puede deshacer: descarga antes una copia.',
       confirmLabel: 'Borrar todo',
       danger: true,

@@ -32,14 +32,15 @@ function useWidth(): [(el: HTMLElement | null) => void, number] {
  * Ticks "bonitos": paso = {1, 2, 2.5, 5} × 10ⁿ. El último siempre llega al máximo, para que ningún
  * punto se dibuje fuera de la gráfica.
  */
-export function niceTicks(min: number, max: number, count = 4): number[] {
+/** `minStep` 1 = solo enteros: no existen 0,8 series. */
+export function niceTicks(min: number, max: number, count = 4, minStep = 0): number[] {
   if (min === max) {
     min -= 1;
     max += 1;
   }
   const raw = (max - min) / count;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw && s >= minStep) ?? minStep;
   const start = Math.floor(min / step) * step;
   const ticks: number[] = [];
   for (let i = 0; ticks.length === 0 || ticks.at(-1)! < max; i++) ticks.push(Math.round((start + i * step) * 1000) / 1000);
@@ -176,7 +177,8 @@ export function LineChart({ series, domain, unit, height = 180, ariaLabel, endLa
             <g key={s.id}>
               <path d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {pts.map((p) =>
-                p.x === hoverX ? <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} /> : null,
+                // Con un solo punto no hay línea que dibujar: se enseña el punto.
+                p.x === hoverX || pts.length === 1 ? <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} /> : null,
               )}
               {endLabels && last && (
                 <text x={x(last.x) + 6} y={y(last.y)} className="end-label" dominantBaseline="middle">
@@ -235,7 +237,7 @@ export function BarChart({ bars, color, unit, label, height = 140, ariaLabel, do
   if (bars.length === 0) return <p className="chart-empty">No hay nada en estas fechas. Prueba con un periodo más largo.</p>;
 
   const values = bars.map((b) => b.value).concat(refLine ? [refLine.value] : []);
-  const ticks = niceTicks(minY, Math.max(...values));
+  const ticks = niceTicks(minY, Math.max(...values), 4, 1);
   const yMax = ticks.at(-1)!;
   const yMin = ticks[0]!;
   const plotW = width - M.left - M.right;

@@ -150,3 +150,8 @@ details summary {
 details summary::-webkit-details-marker {
   display: none;
 }
+
+/* Filtro de una gráfica: separado de su leyenda. */
+.card > select.input {
+  margin-bottom: var(--sp-3);
+}

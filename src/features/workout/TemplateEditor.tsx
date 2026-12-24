@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { uid } from '../../core/id';
+import { defaultTarget, kindOf } from '../../core/sets';
 import { moveItem } from '../../core/templates';
 import type { Exercise, TemplateExercise, WorkoutTemplate } from '../../core/types';
-import { exerciseName } from '../../data/catalog';
+import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
+import { DecimalInput } from '../../ui/DecimalInput';
+import { DurationInput } from '../../ui/DurationInput';
 import { IconDown, IconPlus, IconTrash, IconUp } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
 import { ExercisePicker } from './ExercisePicker';
+import './timer.css';
 
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
@@ -53,21 +57,58 @@ function NumField({ label, value, min, max, onChange }: { label: string; value: 
   );
 }
 
+/** Lo que se planea en un ejercicio que no es de pesas. */
+function TimedFields({ row, workSec, patch }: { row: Row; workSec: number; patch: (p: Partial<TemplateExercise>) => void }) {
+  const kind = kindOf(EXERCISE_MAP.get(row.exerciseId));
+  const work = (
+    <div className="field">
+      Duración
+      <DurationInput label="Duración" value={workSec} onChange={(n) => patch({ workSec: n })} />
+    </div>
+  );
+  if (kind === 'cardio') {
+    return (
+      <div className="grid-2">
+        {work}
+        <label className="field">
+          Km (opcional)
+          <DecimalInput
+            className="input"
+            label="Km (opcional)"
+            placeholder="—"
+            max={1000}
+            value={row.distanceKm ?? 0}
+            onChange={(km) => patch({ distanceKm: km || undefined })}
+          />
+        </label>
+      </div>
+    );
+  }
+  return (
+    <div className="grid-3 timed-fields">
+      <NumField label={kind === 'rounds' ? 'Asaltos' : 'Series'} value={row.sets} min={1} max={20} onChange={(n) => patch({ sets: n })} />
+      {work}
+      <div className="field">
+        Descanso
+        <DurationInput label="Descanso" value={row.restSec} max={600} onChange={(n) => patch({ restSec: n })} />
+      </div>
+    </div>
+  );
+}
+
 export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCreateExercise }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [focus, setFocus] = useState<WorkoutTemplate['focus']>(initial?.focus ?? 'upper');
   const [weekday, setWeekday] = useState<number | undefined>(initial?.weekday);
   const [rows, setRows] = useState<Row[]>(() => (initial?.exercises ?? []).map((e) => ({ ...e, key: uid('row') })));
   const [picking, setPicking] = useState(false);
 
   const patch = (i: number, p: Partial<TemplateExercise>) => setRows((list) => list.map((e, j) => (j === i ? { ...e, ...p } : e)));
 
-  const canSave = name.trim().length > 0 && rows.length > 0;
+  const canSave = name.trim().length > 0 && rows.length > 0 && rows.every((e) => e.workSec !== 0);
 
   const build = (): WorkoutTemplate => ({
     id: initial?.id ?? newId,
     name: name.trim().slice(0, 60),
-    focus,
     weekday,
     order: initial?.order,
     updatedAt: Date.now(),
@@ -86,35 +127,26 @@ export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCr
             className="input"
             value={name}
             maxLength={60}
-            placeholder="Ej: Pierna A, Torso, Empuje…"
+            placeholder="Ej: Boxeo del lunes, Pierna A, Casa…"
             onChange={(e) => setName(e.target.value)}
           />
         </label>
 
-        <div className="grid-2">
-          <label className="field">
-            Tipo
-            <select className="input" value={focus} onChange={(e) => setFocus(e.target.value as WorkoutTemplate['focus'])}>
-              <option value="upper">Tren superior</option>
-              <option value="legs">Pierna</option>
-            </select>
-          </label>
-          <label className="field">
-            Día (opcional)
-            <select
-              className="input"
-              value={weekday ?? ''}
-              onChange={(e) => setWeekday(e.target.value === '' ? undefined : Number(e.target.value))}
-            >
-              <option value="">Sin día fijo</option>
-              {DAYS.map((d, i) => (
-                <option key={d} value={i}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <label className="field">
+          Día (opcional)
+          <select
+            className="input"
+            value={weekday ?? ''}
+            onChange={(e) => setWeekday(e.target.value === '' ? undefined : Number(e.target.value))}
+          >
+            <option value="">Sin día fijo</option>
+            {DAYS.map((d, i) => (
+              <option key={d} value={i}>
+                {d}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <h2 className="section-title">Ejercicios</h2>
         {rows.length === 0 && <p className="small muted">Añade los que quieras, en el orden en que los haces. Luego podrás moverlos.</p>}
@@ -140,12 +172,16 @@ export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCr
                 </button>
               </div>
             </div>
-            <div className="editor-nums">
-              <NumField label="Series" value={e.sets} min={1} max={20} onChange={(n) => patch(i, { sets: n })} />
-              <NumField label="Reps mín" value={e.repMin} min={1} max={100} onChange={(n) => patch(i, { repMin: n })} />
-              <NumField label="Reps máx" value={e.repMax} min={1} max={100} onChange={(n) => patch(i, { repMax: n })} />
-              <NumField label="Desc. (s)" value={e.restSec} min={0} max={600} onChange={(n) => patch(i, { restSec: n })} />
-            </div>
+            {e.workSec === undefined ? (
+              <div className="editor-nums">
+                <NumField label="Series" value={e.sets} min={1} max={20} onChange={(n) => patch(i, { sets: n })} />
+                <NumField label="Reps mín" value={e.repMin} min={1} max={100} onChange={(n) => patch(i, { repMin: n })} />
+                <NumField label="Reps máx" value={e.repMax} min={1} max={100} onChange={(n) => patch(i, { repMax: n })} />
+                <NumField label="Desc. (s)" value={e.restSec} min={0} max={600} onChange={(n) => patch(i, { restSec: n })} />
+              </div>
+            ) : (
+              <TimedFields row={e} workSec={e.workSec} patch={(p) => patch(i, p)} />
+            )}
             <input
               className="input"
               placeholder="Nota (opcional)"
@@ -179,7 +215,7 @@ export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCr
           onClose={() => setPicking(false)}
           onCreate={onCreateExercise}
           onPick={(id) => {
-            setRows((l) => [...l, { key: uid('row'), exerciseId: id, sets: 3, repMin: 8, repMax: 12, restSec: 120 }]);
+            setRows((l) => [...l, { key: uid('row'), ...defaultTarget(id, kindOf(EXERCISE_MAP.get(id))) }]);
             setPicking(false);
           }}
         />

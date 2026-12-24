@@ -151,6 +151,10 @@ button {
   min-width: 0;
 }
 
+.topbar .tools {
+  display: flex;
+}
+
 .view {
   padding: var(--sp-1) var(--sp-4) 0;
   display: flex;

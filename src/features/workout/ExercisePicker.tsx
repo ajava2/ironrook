@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { searchKey } from '../../core/format';
-import type { Exercise } from '../../core/types';
+import { KIND_LABEL, kindOf } from '../../core/sets';
+import type { Exercise, ExerciseKind } from '../../core/types';
 import { EXERCISE_MAP, EXERCISES, GROUP_LABEL } from '../../data/catalog';
 import { IconPlus, IconSearch } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
@@ -17,12 +18,12 @@ interface Props {
   onCreate?: (e: Exercise) => Promise<void>;
 }
 
-/** Cada palabra buscada tiene que aparecer en el nombre o en el músculo, con o sin tildes. */
+/** Cada palabra buscada tiene que aparecer en el nombre, el músculo, la clase o las etiquetas, con o sin tildes. */
 export function filterExercises(list: readonly Exercise[], query: string): Exercise[] {
   const words = searchKey(query).split(/\s+/).filter(Boolean);
   return list
     .filter((e) => {
-      const text = searchKey(`${e.name} ${GROUP_LABEL[e.primary]}`);
+      const text = searchKey(`${e.name} ${GROUP_LABEL[e.primary]} ${KIND_LABEL[kindOf(e)]} ${e.tags ?? ''}`);
       return words.every((w) => text.includes(w));
     })
     .sort((a, b) => a.name.localeCompare(b.name, 'es'));
@@ -35,7 +36,8 @@ export function ExercisePicker({ title, options, onPick, onClose, onCreate }: Pr
     () => (options ? options.map((id) => EXERCISE_MAP.get(id)).filter((e) => e !== undefined) : [...EXERCISES]),
     [options],
   );
-  const shown = useMemo(() => filterExercises(all, query), [all, query]);
+  const [kind, setKind] = useState<ExerciseKind>();
+  const shown = useMemo(() => filterExercises(kind ? all.filter((e) => kindOf(e) === kind) : all, query), [all, kind, query]);
   const typed = query.trim();
 
   return (
@@ -50,6 +52,15 @@ export function ExercisePicker({ title, options, onPick, onClose, onCreate }: Pr
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+        )}
+        {all.length > 6 && (
+          <div className="choice-strip" role="group" aria-label="Clase de ejercicio">
+            {(Object.keys(KIND_LABEL) as ExerciseKind[]).map((k) => (
+              <button key={k} type="button" className="choice" aria-pressed={kind === k} onClick={() => setKind(kind === k ? undefined : k)}>
+                {KIND_LABEL[k]}
+              </button>
+            ))}
+          </div>
         )}
         {onCreate && (
           <button className="btn btn-block" onClick={() => setCreating(true)}>
@@ -69,7 +80,9 @@ export function ExercisePicker({ title, options, onPick, onClose, onCreate }: Pr
                 <span className="grow">
                   <span className="title">{e.name}</span>
                   <br />
-                  <span className="small faint">{GROUP_LABEL[e.primary]}</span>
+                  <span className="small faint">
+                    {kindOf(e) === 'strength' ? GROUP_LABEL[e.primary] : `${KIND_LABEL[kindOf(e)]} · ${GROUP_LABEL[e.primary]}`}
+                  </span>
                 </span>
                 <span className="chevron">
                   <IconPlus size={20} />
@@ -82,6 +95,7 @@ export function ExercisePicker({ title, options, onPick, onClose, onCreate }: Pr
       {creating && onCreate && (
         <CreateExerciseSheet
           initialName={typed}
+          initialKind={kind}
           onClose={() => setCreating(false)}
           onSave={async (e) => {
             await onCreate(e);

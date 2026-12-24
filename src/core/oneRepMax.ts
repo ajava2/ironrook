@@ -23,6 +23,11 @@ export function completedSets(sets: readonly WorkoutSet[]): WorkoutSet[] {
   return sets.filter((s) => s.done && s.reps > 0);
 }
 
+/** Serie hecha de cualquier clase. `completedSets` solo devuelve las de pesas. */
+export function isLogged(s: WorkoutSet): boolean {
+  return s.done && (s.reps > 0 || (s.seconds ?? 0) > 0 || (s.distanceKm ?? 0) > 0);
+}
+
 export function bestE1RM(sets: readonly WorkoutSet[]): number {
   return completedSets(sets).reduce((best, s) => Math.max(best, estimate1RM(s)), 0);
 }

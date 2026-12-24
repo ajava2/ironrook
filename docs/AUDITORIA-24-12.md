@@ -64,11 +64,13 @@ tengas rutinas (**medido**), porque la app no distingue «cargando» de «vacío
 
 ## 3. Cosas lentas
 
-Medido con dos años de datos y el procesador frenado 4 veces, para imitar un móvil modesto.
+Medido en la versión compilada, con dos años de datos y el procesador frenado 4 veces, para imitar un móvil
+modesto. (Una primera medición, hecha con el servidor de desarrollo, daba cifras más altas y era incorrecta.)
 
-- Con el entreno abierto y quieto gasta **85 ms de procesador por segundo**: el reloj redibuja todas las
+- Con el entreno abierto y quieto gasta **19 ms de procesador por segundo**: el reloj redibuja todas las
   tarjetas y reordena el historial entero por cada ejercicio, una vez por segundo. Gasta batería. **A**
-- Entreno tarda 411 ms en quedarse quieta y Progreso 338 ms. Nutrición y Coach, unos 110 ms. Aceptable.
+- Progreso tarda 160 ms en quedarse quieta, Entreno 85 ms, Nutrición 31 ms y Coach 17 ms. Va rápida: aquí no
+  hay nada que arreglar.
 - Descarga: 139 KB comprimidos más 117 KB del lector de códigos, que solo se carga al usarlo. Correcto.
 
 ## 4. No es general

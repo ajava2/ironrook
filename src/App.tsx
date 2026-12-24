@@ -1,10 +1,12 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { CoachView } from './features/coach/CoachView';
 import { NutritionView } from './features/nutrition/NutritionView';
+import { Avatar, PeopleSheet } from './features/people/PeopleSheet';
 import { ProgressView } from './features/progress/ProgressView';
 import { SettingsView } from './features/settings/SettingsView';
 import { RestTimerDock } from './features/workout/RestTimerDock';
 import { WorkoutView } from './features/workout/WorkoutView';
+import { useAppData } from './state/AppData';
 import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconSpark } from './ui/icons';
 
 type Tab = 'workout' | 'nutrition' | 'coach' | 'progress';
@@ -30,6 +32,8 @@ function navigate(route: Route) {
 
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
+  const { person } = useAppData();
+  const [choosing, setChoosing] = useState(false);
   const [lastTab, setLastTab] = useState<Tab>('workout');
 
   useEffect(() => {
@@ -59,11 +63,16 @@ export function App() {
           )}
           <h1>{title}</h1>
         </div>
-        {!inSettings && (
-          <button className="icon-btn" aria-label="Ajustes" onClick={() => navigate('settings')}>
-            <IconGear />
+        <div className="tools">
+          <button className="icon-btn" aria-label={`Cambiar de persona. Ahora: ${person.name}`} onClick={() => setChoosing(true)}>
+            <Avatar person={person} />
           </button>
-        )}
+          {!inSettings && (
+            <button className="icon-btn" aria-label="Ajustes" onClick={() => navigate('settings')}>
+              <IconGear />
+            </button>
+          )}
+        </div>
       </header>
 
       <main className="view" key={route}>
@@ -75,6 +84,7 @@ export function App() {
       </main>
 
       <RestTimerDock />
+      {choosing && <PeopleSheet onClose={() => setChoosing(false)} />}
 
       <nav className="bottom-nav" aria-label="Secciones">
         {TABS.map(({ id, label, icon: Icon }) => (

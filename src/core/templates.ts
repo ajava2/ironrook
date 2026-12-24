@@ -1,5 +1,5 @@
-import { TemplateSchema } from './schemas';
-import type { WorkoutTemplate } from './types';
+import { CustomExerciseSchema, TemplateSchema } from './schemas';
+import type { Exercise, WorkoutTemplate } from './types';
 
 const PREFIX = 'FITAI1:';
 
@@ -25,22 +25,42 @@ function fromBase64(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** Convierte una rutina en un texto corto que se puede pegar por WhatsApp. */
-export function encodeTemplate(t: WorkoutTemplate): string {
+/** Nombre de la copia: "X (copia)", "X (copia 2)"… sin repetir ninguno ni pasar de 60 letras. */
+export function copyName(name: string, existing: readonly string[]): string {
+  const base = name.replace(/ \(copia(?: \d+)?\)$/, '');
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? ' (copia)' : ` (copia ${n})`;
+    const candidate = base.slice(0, 60 - suffix.length) + suffix;
+    if (!existing.includes(candidate)) return candidate;
+  }
+}
+
+/** Copia independiente, colocada justo detrás de la original. */
+export function duplicateTemplate(t: WorkoutTemplate, newId: string, existing: readonly string[]): WorkoutTemplate {
+  return { ...structuredClone(t), id: newId, name: copyName(t.name, existing), updatedAt: Date.now() };
+}
+
+/**
+ * Convierte una rutina en un texto corto que se puede pegar por WhatsApp. Lleva dentro los ejercicios
+ * propios que use (`custom`), para que quien la reciba no se quede sin ellos.
+ */
+export function encodeTemplate(t: WorkoutTemplate, custom: readonly Exercise[] = []): string {
+  const used = custom.filter((c) => t.exercises.some((e) => e.exerciseId === c.id));
   const payload = {
     name: t.name,
-    focus: t.focus,
     weekday: t.weekday,
     exercises: t.exercises,
+    ...(used.length > 0 && { custom: used }),
   };
   return PREFIX + toBase64(JSON.stringify(payload));
 }
 
-export type DecodeResult = { ok: true; template: WorkoutTemplate; unknown: string[] } | { ok: false; error: string };
+export type DecodeResult = { ok: true; template: WorkoutTemplate; custom: Exercise[]; unknown: string[] } | { ok: false; error: string };
 
 /**
  * Lee el texto de una rutina compartida. Genera un id nuevo (para no pisar nada)
- * y avisa de los ejercicios que no existen en este móvil (`knownIds`).
+ * y avisa de los ejercicios que no existen en este móvil (`knownIds`). `custom` son los ejercicios
+ * propios que trae el código y que hay que guardar antes que la rutina.
  */
 export function decodeTemplate(text: string, newId: string, knownIds: ReadonlySet<string>): DecodeResult {
   const clean = text.trim().replace(/\s+/g, '');
@@ -56,6 +76,11 @@ export function decodeTemplate(text: string, newId: string, knownIds: ReadonlySe
   if (!parsed.success) return { ok: false, error: 'La rutina tiene datos no válidos.' };
   const t = parsed.data as WorkoutTemplate;
   if (t.exercises.some((e) => e.repMin > e.repMax)) return { ok: false, error: 'La rutina tiene rangos de repeticiones no válidos.' };
-  const unknown = [...new Set(t.exercises.map((e) => e.exerciseId).filter((id) => !knownIds.has(id)))];
-  return { ok: true, template: { ...t, updatedAt: Date.now() }, unknown };
+  const missing = [...new Set(t.exercises.map((e) => e.exerciseId).filter((id) => !knownIds.has(id)))];
+  const sent = (json as { custom?: unknown }).custom;
+  const custom = (Array.isArray(sent) ? sent : [])
+    .map((c) => CustomExerciseSchema.safeParse(c).data as Exercise | undefined)
+    .filter((c) => c !== undefined && missing.includes(c.id)) as Exercise[];
+  const unknown = missing.filter((id) => !custom.some((c) => c.id === id));
+  return { ok: true, template: { ...t, updatedAt: Date.now() }, custom, unknown };
 }

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatRelative } from '../../core/dates';
 import { fmtClock, fmtNum, plural } from '../../core/format';
 import { detectPR, estimate1RM } from '../../core/oneRepMax';
-import { createWorkout, finalizeWorkout, sessionStats } from '../../core/session';
+import { createWorkout, finalizeWorkout, newWorkoutExercise, sessionStats } from '../../core/session';
+import { defaultTarget, kindOf, timedTotals } from '../../core/sets';
 import { dailyTargets } from '../../core/targets';
 import { moveItem } from '../../core/templates';
-import type { Workout, WorkoutSet, WorkoutTemplate } from '../../core/types';
+import type { Workout, WorkoutExercise, WorkoutSet, WorkoutTemplate } from '../../core/types';
 import { personalRecords, previousSets } from '../../core/volume';
 import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import { useAppData, useLoad } from '../../state/AppData';
@@ -19,7 +20,9 @@ import { EmptyState, Skeleton } from '../../ui/States';
 import { ExerciseCard } from './ExerciseCard';
 import { ExercisePicker } from './ExercisePicker';
 import { TemplatesSection } from './TemplatesSection';
+import { TimedCard } from './TimedCard';
 import { useCreateExercise } from './useCreateExercise';
+import { useNow } from './useNow';
 import { WorkoutDetailSheet, workoutSummary } from './WorkoutDetailSheet';
 import './workout.css';
 
@@ -144,11 +147,7 @@ interface ActiveProps {
 
 /** Aparte para que el segundero solo se redibuje a sí mismo, no todas las tarjetas. */
 function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, []);
+  const now = useNow(1000);
   return <strong className="num">{fmtClock((now - since) / 1000)}</strong>;
 }
 
@@ -168,6 +167,7 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
     [history, exerciseIds, workout.id],
   );
   const stats = sessionStats(workout);
+  const timed = timedTotals(workout.exercises);
 
   // Las acciones leen siempre el último entreno sin cambiar de identidad: así solo se
   // redibuja la tarjeta que cambia.
@@ -179,6 +179,29 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
     latest.current.workout = next;
     latest.current.onChange(next);
   }, []);
+
+  const patchExercise = useCallback(
+    (exIdx: number, fn: (ex: WorkoutExercise) => WorkoutExercise) =>
+      mutate((w) => ({ ...w, exercises: w.exercises.map((ex, i) => (i === exIdx ? fn(ex) : ex)) })),
+    [mutate],
+  );
+
+  /** Solo un reloj a la vez: dos avisando a destiempo no hay quien los siga. */
+  const startClock = useCallback(
+    (exIdx: number) => {
+      latest.current.timer.stop();
+      mutate((w) => ({
+        ...w,
+        exercises: w.exercises.map((ex, i) => {
+          const from = ex.sets.findIndex((s) => !s.done);
+          return { ...ex, timer: i === exIdx && from >= 0 ? { startedAt: Date.now(), from } : undefined };
+        }),
+      }));
+    },
+    [mutate],
+  );
+
+  const startRest = useCallback((sec: number) => latest.current.timer.start(sec), []);
 
   const updateSet = useCallback(
     (exIdx: number, setIdx: number, patch: Partial<WorkoutSet>) =>
@@ -255,19 +278,15 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
   };
 
   const pickExercise = (exerciseId: string) => {
-    const prev = previousSets(history, exerciseId);
-    const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, i) => {
-      const ref = prev[i] ?? prev.at(-1);
-      return { weight: ref?.weight ?? 0, reps: ref?.reps ?? 10, done: false };
-    });
+    const kind = kindOf(EXERCISE_MAP.get(exerciseId));
+    const added = newWorkoutExercise(defaultTarget(exerciseId, kind, profile.restSec), history);
     if (picker?.mode === 'swap') {
-      const idx = picker.index;
-      mutate((w) => ({
-        ...w,
-        exercises: w.exercises.map((ex, i) => (i === idx ? { exerciseId, restSec: ex.restSec, sets } : ex)),
-      }));
+      patchExercise(picker.index, (ex) => {
+        const same = kindOf(EXERCISE_MAP.get(ex.exerciseId), ex.sets) === kind;
+        return same ? { ...added, restSec: ex.restSec } : added;
+      });
     } else {
-      mutate((w) => ({ ...w, exercises: [...w.exercises, { exerciseId, restSec: profile.restSec, sets }] }));
+      mutate((w) => ({ ...w, exercises: [...w.exercises, added] }));
     }
     setPicker(null);
   };
@@ -323,10 +342,17 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
           Series
           <strong className="num">{stats.sets}</strong>
         </div>
-        <div className="stat">
-          Volumen
-          <strong className="num">{fmtNum(stats.tonnage)} kg</strong>
-        </div>
+        {stats.tonnage === 0 && timed.seconds > 0 ? (
+          <div className="stat">
+            Trabajo
+            <strong className="num">{fmtClock(timed.seconds)}</strong>
+          </div>
+        ) : (
+          <div className="stat">
+            Volumen
+            <strong className="num">{fmtNum(stats.tonnage)} kg</strong>
+          </div>
+        )}
         <button className="btn btn-primary btn-sm" onClick={() => void finish()}>
           Terminar
         </button>
@@ -340,21 +366,25 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
         </div>
       )}
 
-      {workout.exercises.map((ex, i) => (
-        <ExerciseCard
-          key={`${ex.exerciseId}-${i}`}
-          index={i}
-          meta={EXERCISE_MAP.get(ex.exerciseId)}
-          exercise={ex}
-          previous={previous.get(ex.exerciseId) ?? NO_SETS}
-          record={records.get(ex.exerciseId)}
-          onUpdateSet={updateSet}
-          onToggleSet={toggleSet}
-          onAddSet={addSet}
-          onRemoveSet={removeSet}
-          onMenu={setMenu}
-        />
-      ))}
+      {workout.exercises.map((ex, i) => {
+        const meta = EXERCISE_MAP.get(ex.exerciseId);
+        const kind = kindOf(meta, ex.sets);
+        const common = { index: i, meta, exercise: ex, previous: previous.get(ex.exerciseId) ?? NO_SETS, onMenu: setMenu };
+        const key = `${ex.exerciseId}-${i}`;
+        return kind === 'strength' ? (
+          <ExerciseCard
+            key={key}
+            {...common}
+            record={records.get(ex.exerciseId)}
+            onUpdateSet={updateSet}
+            onToggleSet={toggleSet}
+            onAddSet={addSet}
+            onRemoveSet={removeSet}
+          />
+        ) : (
+          <TimedCard key={key} {...common} kind={kind} onPatch={patchExercise} onStart={startClock} onRest={startRest} />
+        );
+      })}
 
       <button className={`btn btn-block${workout.exercises.length === 0 ? ' btn-primary' : ''}`} onClick={() => setPicker({ mode: 'add' })}>
         <IconPlus size={18} /> Añadir ejercicio

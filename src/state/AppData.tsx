@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Profile } from '../core/types';
 import { openFitDb } from '../data/db';
 import { DEFAULT_PROFILE } from '../data/defaults';
+import { dbNameOf, loadActivePerson, PeopleStore, saveActivePerson, type Person } from '../data/people';
 import { Repository } from '../data/repository';
 import { setCustomExercises } from '../data/catalog';
 import { ConfirmProvider } from '../ui/Confirm';
@@ -25,7 +26,15 @@ interface Toast {
 }
 
 interface AppDataValue {
+  /** Datos de la persona activa. */
   repo: Repository;
+  person: Person;
+  people: Person[];
+  /** Cambia de persona: abre su base y vuelve a montar todas las pantallas. */
+  switchPerson: (p: Person) => void;
+  addPerson: (name: string) => Promise<Person>;
+  renamePerson: (id: string, name: string) => Promise<void>;
+  removePerson: (id: string) => Promise<void>;
   profile: Profile;
   /** Contador que sube tras cada escritura: los hooks de lectura lo usan como dependencia. */
   version: number;
@@ -39,7 +48,11 @@ interface AppDataValue {
 const AppDataContext = createContext<AppDataValue | null>(null);
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
-  const [repo, setRepo] = useState<Repository>();
+  const [store, setStore] = useState<PeopleStore>();
+  const [people, setPeople] = useState<Person[]>([]);
+  const [personId, setPersonId] = useState<string>();
+  /** Base abierta y de quién es: nunca se enseña la de una persona con el nombre de otra. */
+  const [open, setOpen] = useState<{ repo: Repository; personId: string }>();
   const [profile, setProfileState] = useState<Profile>(DEFAULT_PROFILE);
   const [version, setVersion] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -50,22 +63,47 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const r = new Repository(await openFitDb());
-        await r.seedIfEmpty(undefined, { demo: false });
-        setCustomExercises(await r.allCustomExercises());
-        const p = await r.getProfile();
-        if (!cancelled) {
-          setProfileState(p);
-          setRepo(r);
-        }
+        const s = await PeopleStore.open();
+        const list = await s.all();
+        if (cancelled) return s.close();
+        setStore(s);
+        setPeople(list);
+        setPersonId(loadActivePerson(list).id);
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!personId) return;
+    let cancelled = false;
+    let mine: Repository | undefined;
+    (async () => {
+      try {
+        mine = new Repository(await openFitDb(dbNameOf(personId)));
+        await mine.seedIfEmpty(undefined, { demo: false });
+        const [custom, p] = await Promise.all([mine.allCustomExercises(), mine.getProfile()]);
+        if (cancelled) return mine.close();
+        setCustomExercises(custom);
+        setProfileState(p);
+        setOpen({ repo: mine, personId });
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      // IndexedDB termina las escrituras pendientes antes de cerrar.
+      mine?.close();
+    };
+  }, [personId]);
+
+  const person = people.find((p) => p.id === personId);
+  const repo = open && open.personId === personId ? open.repo : undefined;
 
   const invalidate = useCallback(() => setVersion((v) => v + 1), []);
 
@@ -96,9 +134,41 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     [repo, invalidate],
   );
 
+  const switchPerson = useCallback((p: Person) => {
+    saveActivePerson(p.id);
+    // Un «Deshacer» pendiente es de la persona anterior.
+    setToasts([]);
+    setPersonId(p.id);
+  }, []);
+
+  const peopleActions = useMemo(() => {
+    const need = () => {
+      if (!store) throw new Error('Todavía se está abriendo la app');
+      return store;
+    };
+    return {
+      addPerson: async (name: string) => {
+        const p = await need().add(name);
+        setPeople(await need().all());
+        return p;
+      },
+      renamePerson: async (id: string, name: string) => {
+        await need().rename(id, name);
+        setPeople(await need().all());
+      },
+      removePerson: async (id: string) => {
+        await need().remove(id);
+        setPeople(await need().all());
+      },
+    };
+  }, [store]);
+
   const value = useMemo(
-    () => (repo ? { repo, profile, version, invalidate, setProfile, reload, toast } : null),
-    [repo, profile, version, invalidate, setProfile, reload, toast],
+    () =>
+      repo && person
+        ? { repo, person, people, switchPerson, ...peopleActions, profile, version, invalidate, setProfile, reload, toast }
+        : null,
+    [repo, person, people, switchPerson, peopleActions, profile, version, invalidate, setProfile, reload, toast],
   );
 
   if (error) {
@@ -128,7 +198,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppDataContext.Provider value={value}>
-      <ConfirmProvider>{children}</ConfirmProvider>
+      <ConfirmProvider>
+        <Fragment key={value.person.id}>{children}</Fragment>
+      </ConfirmProvider>
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => {
           const Icon = TOAST_ICON[t.kind];
@@ -169,9 +241,15 @@ export function useQuery<T>(fn: (repo: Repository) => Promise<T>, deps: readonly
   const [data, setData] = useState<T>(initial);
   useEffect(() => {
     let alive = true;
-    fn(repo).then((d) => {
-      if (alive) setData(d);
-    });
+    fn(repo).then(
+      (d) => {
+        if (alive) setData(d);
+      },
+      (e: unknown) => {
+        // Al cambiar de persona se cierra la base con lecturas a medias: ya no le importan a nadie.
+        if (alive) throw e;
+      },
+    );
     return () => {
       alive = false;
     };

@@ -1,0 +1,31 @@
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.person-row {
+  display: flex;
+  align-items: center;
+}
+
+.person-row + .person-row {
+  border-top: 1px solid var(--border);
+}
+
+.person-row .list-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.person-row .on {
+  display: grid;
+  color: var(--accent-text);
+}
