@@ -1,52 +1,59 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { today } from '../../core/dates';
 import { mealsToCSV, setsToCSV, weightsToCSV } from '../../core/exportCsv';
+import { fmtNum, searchKey } from '../../core/format';
 import { kcalFromMacros } from '../../core/macros';
 import type { Profile } from '../../core/types';
 import { EXERCISE_MAP } from '../../data/catalog';
+import { MAIN_ID } from '../../data/people';
 import { createAIClient } from '../../services/ai';
 import { getPbToken, pbLogin, pbLogout, syncWithPocketBase } from '../../services/pocketbase';
 import type { AIProviderId, AISettings } from '../../services/settings';
-import { useAppData } from '../../state/AppData';
+import { useAppData, useLoad } from '../../state/AppData';
 import { useAISettings } from '../../state/useAISettings';
+import { useConfirm } from '../../ui/Confirm';
+import { DecimalInput } from '../../ui/DecimalInput';
 import { downloadFile } from '../../ui/download';
+import { IconChevron } from '../../ui/icons';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="field">
       {label}
       {children}
-      {hint && <span className="faint" style={{ fontWeight: 400 }}>{hint}</span>}
+      {hint && <span className="hint">{hint}</span>}
     </label>
   );
 }
 
-function NumberInput({ value, onChange, step = 1 }: { value: number; onChange: (n: number) => void; step?: number }) {
+/** Sección que se abre al tocarla: lo que casi nadie cambia no estorba. */
+function Disclosure({ title, status, children }: { title: string; status: string; children: ReactNode }) {
   return (
-    <input
-      className="input num"
-      type="number"
-      inputMode="decimal"
-      step={step}
-      value={Number.isFinite(value) ? value : ''}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
+    <details className="card disclosure">
+      <summary>
+        <span>
+          <h2 className="section-title">{title}</h2>
+          <span className="small faint">{status}</span>
+        </span>
+        <span className="chevron">
+          <IconChevron size={20} />
+        </span>
+      </summary>
+      <div className="col">{children}</div>
+    </details>
   );
 }
 
-export function SettingsView({ onClose }: { onClose: () => void }) {
+export function SettingsView() {
+  const { person } = useAppData();
   return (
     <>
-      <button className="btn btn-sm btn-ghost" style={{ alignSelf: 'flex-start' }} onClick={onClose}>
-        ← Volver
-      </button>
       <ProfileSection />
       <AISection />
       <DataSection />
-      <SyncSection />
-      <p className="small faint" style={{ textAlign: 'center' }}>
-        IronRook · datos 100 % locales en IndexedDB · v1.0
-      </p>
+      {/* El servidor no distingue personas: sincronizar a dos mezclaría sus datos. */}
+      {person.id === MAIN_ID && <SyncSection />}
+      <p className="tiny faint center">IronRook 1.2 · Tus datos se guardan solo en este dispositivo</p>
     </>
   );
 }
@@ -54,71 +61,70 @@ export function SettingsView({ onClose }: { onClose: () => void }) {
 /* ------------------------------------------------------------------ */
 
 function ProfileSection() {
-  const { profile, setProfile, toast } = useAppData();
+  const { profile, person, people, setProfile, toast } = useAppData();
   const [draft, setDraft] = useState<Profile>(profile);
+  // Al importar una copia o borrar los datos, el formulario tiene que enseñar lo nuevo.
+  useEffect(() => setDraft(profile), [profile]);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const setTarget = (k: keyof Profile['targets'], v: number) => setDraft((d) => ({ ...d, targets: { ...d.targets, [k]: v } }));
-  const atwater = Math.round(kcalFromMacros(draft.targets));
+  const fromMacros = Math.round(kcalFromMacros(draft.targets));
+  const mismatch = Math.abs(fromMacros - draft.targets.kcal) > 100;
+  const changed = JSON.stringify(draft) !== JSON.stringify(profile);
 
   const save = async () => {
     try {
       await setProfile(draft);
-      toast('Perfil guardado', 'success');
+      toast('Cambios guardados', 'success');
     } catch {
-      toast('Revisa los valores: alguno está fuera de rango', 'error');
+      toast('Hay algún valor fuera de lo normal. Revísalo y vuelve a guardar.', 'error');
     }
   };
 
+  const num = (label: string, value: number, onChange: (n: number) => void, integer = false) => (
+    <Field label={label}>
+      <DecimalInput className="input" label={label} value={value} integer={integer} onChange={onChange} />
+    </Field>
+  );
+
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>Perfil y objetivos</h2>
+    <section className="card col">
+      <h2 className="section-title">{people.length > 1 ? `Objetivos de ${person.name}` : 'Tú y tus objetivos'}</h2>
       <div className="grid-2">
-        <Field label="Altura (cm)">
-          <NumberInput value={draft.heightCm} onChange={(n) => set('heightCm', n)} />
-        </Field>
-        <Field label="Peso (kg)">
-          <NumberInput value={draft.weightKg} step={0.1} onChange={(n) => set('weightKg', n)} />
-        </Field>
+        {num('Altura (cm)', draft.heightCm, (n) => set('heightCm', n))}
+        {num('Peso (kg)', draft.weightKg, (n) => set('weightKg', n))}
       </div>
-      <Field label="Objetivo">
-        <input className="input" value={draft.goal} onChange={(e) => set('goal', e.target.value)} />
+      <Field label="Qué buscas" hint="El coach lo tiene en cuenta. Cuéntale también lesiones o lo que no comes.">
+        <input className="input" value={draft.goal} maxLength={200} onChange={(e) => set('goal', e.target.value)} />
       </Field>
-      <div className="grid-4">
-        <Field label="kcal">
-          <NumberInput value={draft.targets.kcal} onChange={(n) => setTarget('kcal', n)} />
-        </Field>
-        <Field label="Prot. g">
-          <NumberInput value={draft.targets.protein} onChange={(n) => setTarget('protein', n)} />
-        </Field>
-        <Field label="Carb. g">
-          <NumberInput value={draft.targets.carbs} onChange={(n) => setTarget('carbs', n)} />
-        </Field>
-        <Field label="Grasa g">
-          <NumberInput value={draft.targets.fat} onChange={(n) => setTarget('fat', n)} />
-        </Field>
-      </div>
-      <div className="small faint">
-        Tus macros suman {atwater} kcal (4·P + 4·C + 9·G){Math.abs(atwater - draft.targets.kcal) > 100 ? ' · revisa la coherencia' : ''}.
-      </div>
       <div className="grid-2">
-        <Field label="Bonus día de pierna (kcal)" hint={`= +${Math.round(draft.legDayBonusKcal / 4)} g de carbos`}>
-          <NumberInput value={draft.legDayBonusKcal} onChange={(n) => set('legDayBonusKcal', n)} />
-        </Field>
-        <Field label="Umbral (series de pierna)" hint="series efectivas para activarlo">
-          <NumberInput value={draft.legDaySetThreshold} onChange={(n) => set('legDaySetThreshold', Math.round(n))} />
-        </Field>
+        {num('Calorías al día', draft.targets.kcal, (n) => setTarget('kcal', n), true)}
+        {num('Proteína (g)', draft.targets.protein, (n) => setTarget('protein', n), true)}
+        {num('Hidratos (g)', draft.targets.carbs, (n) => setTarget('carbs', n), true)}
+        {num('Grasa (g)', draft.targets.fat, (n) => setTarget('fat', n), true)}
       </div>
-      <Field label="Descanso por defecto">
+      {mismatch && (
+        <p className="note warn">
+          Los gramos que has puesto suman {fmtNum(fromMacros)} kcal, no {fmtNum(draft.targets.kcal)}. Ajusta uno de los dos.
+        </p>
+      )}
+      <Field label="Descanso entre series">
         <select className="input" value={draft.restSec} onChange={(e) => set('restSec', Number(e.target.value))}>
-          {[90, 120, 150, 180].map((s) => (
-            <option key={s} value={s}>
-              {s} s
-            </option>
-          ))}
+          {[...new Set([30, 45, 60, 90, 120, 150, 180, 240, draft.restSec])]
+            .sort((a, b) => a - b)
+            .map((s) => (
+              <option key={s} value={s}>
+                {s < 60 ? `${s} s` : `${fmtNum(s / 60, 1)} min`}
+              </option>
+            ))}
         </select>
       </Field>
-      <button className="btn btn-primary" onClick={() => void save()}>
-        Guardar perfil
+      <div className="grid-2">
+        {num('Extra tras pierna (kcal)', draft.legDayBonusKcal, (n) => set('legDayBonusKcal', n), true)}
+        {num('A partir de (series)', draft.legDaySetThreshold, (n) => set('legDaySetThreshold', n), true)}
+      </div>
+      <p className="tiny faint">Los días con muchas series de pierna, tu objetivo sube esas calorías en hidratos. Con 0 no cambia nunca.</p>
+      <button className="btn btn-primary" disabled={!changed} onClick={() => void save()}>
+        Guardar
       </button>
     </section>
   );
@@ -129,12 +135,12 @@ function ProfileSection() {
 const PROVIDERS: { id: AIProviderId; label: string }[] = [
   { id: 'gemini', label: 'Google Gemini (gratis)' },
   { id: 'groq', label: 'Groq (gratis)' },
-  { id: 'ollama', label: 'Ollama (servidor local)' },
-  { id: 'local', label: 'Sin IA (modo simulación)' },
+  { id: 'ollama', label: 'Ollama (en tu ordenador)' },
+  { id: 'local', label: 'Ninguna' },
 ];
 
 function AISection() {
-  const { settings, save } = useAISettings();
+  const { settings, save, client } = useAISettings();
   const { toast } = useAppData();
   const [draft, setDraft] = useState<AISettings>(settings);
   const [reveal, setReveal] = useState(false);
@@ -142,15 +148,15 @@ function AISection() {
   const set = <K extends keyof AISettings>(k: K, v: AISettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   const test = async () => {
-    const client = createAIClient(draft);
-    if (!client) {
-      toast('Falta la API key o la URL del proveedor', 'warn');
+    const candidate = createAIClient(draft);
+    if (!candidate) {
+      toast('Falta la clave o la dirección', 'warn');
       return;
     }
     setTesting(true);
     try {
-      const reply = await client.chat([{ role: 'user', content: 'Responde solo con la palabra OK.' }]);
-      toast(`${client.label}: ${reply.trim().slice(0, 40)}`, 'success');
+      await candidate.chat([{ role: 'user', content: 'Responde solo con la palabra OK.' }]);
+      toast(`${candidate.label} responde bien`, 'success');
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
     } finally {
@@ -158,10 +164,28 @@ function AISection() {
     }
   };
 
+  const text = (label: string, key: 'geminiModel' | 'groqModel' | 'groqVisionModel' | 'ollamaUrl' | 'ollamaModel' | 'ollamaVisionModel', hint?: string) => (
+    <Field label={label} hint={hint}>
+      <input className="input" value={draft[key]} onChange={(e) => set(key, e.target.value)} />
+    </Field>
+  );
+  const secret = (label: string, key: 'geminiKey' | 'groqKey', hint: string, placeholder: string) => (
+    <Field label={label} hint={hint}>
+      <input
+        className="input"
+        type={reveal ? 'text' : 'password'}
+        autoComplete="off"
+        value={draft[key]}
+        onChange={(e) => set(key, e.target.value)}
+        placeholder={placeholder}
+      />
+    </Field>
+  );
+
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>Inteligencia artificial</h2>
-      <Field label="Proveedor">
+    <Disclosure title="Inteligencia artificial" status={client ? `Conectada: ${client.label}` : 'Sin conectar. Es opcional.'}>
+      <p className="small muted">Sirve para reconocer platos y etiquetas en una foto y para hablar libremente con el coach.</p>
+      <Field label="Servicio">
         <select className="input" value={draft.provider} onChange={(e) => set('provider', e.target.value as AIProviderId)}>
           {PROVIDERS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -173,152 +197,127 @@ function AISection() {
 
       {draft.provider === 'gemini' && (
         <>
-          <Field label="GEMINI_API_KEY" hint="Gratis en aistudio.google.com/apikey">
-            <input
-              className="input num"
-              type={reveal ? 'text' : 'password'}
-              autoComplete="off"
-              value={draft.geminiKey}
-              onChange={(e) => set('geminiKey', e.target.value)}
-              placeholder="AIza…"
-            />
-          </Field>
-          <Field label="Modelo">
-            <input className="input" value={draft.geminiModel} onChange={(e) => set('geminiModel', e.target.value)} />
-          </Field>
+          {secret('Clave', 'geminiKey', 'Se crea gratis en aistudio.google.com/apikey', 'Empieza por AIza')}
+          {text('Modelo', 'geminiModel')}
         </>
       )}
-
       {draft.provider === 'groq' && (
         <>
-          <Field label="GROQ_API_KEY" hint="Gratis en console.groq.com/keys">
-            <input
-              className="input num"
-              type={reveal ? 'text' : 'password'}
-              autoComplete="off"
-              value={draft.groqKey}
-              onChange={(e) => set('groqKey', e.target.value)}
-              placeholder="gsk_…"
-            />
-          </Field>
-          <div className="grid-2">
-            <Field label="Modelo texto">
-              <input className="input" value={draft.groqModel} onChange={(e) => set('groqModel', e.target.value)} />
-            </Field>
-            <Field label="Modelo visión">
-              <input className="input" value={draft.groqVisionModel} onChange={(e) => set('groqVisionModel', e.target.value)} />
-            </Field>
-          </div>
+          {secret('Clave', 'groqKey', 'Se crea gratis en console.groq.com/keys', 'Empieza por gsk_')}
+          {text('Modelo para texto', 'groqModel')}
+          {text('Modelo para fotos', 'groqVisionModel')}
         </>
       )}
-
       {draft.provider === 'ollama' && (
         <>
-          <Field label="URL de Ollama" hint="Arranca con OLLAMA_ORIGINS=* para permitir el navegador">
-            <input className="input num" value={draft.ollamaUrl} onChange={(e) => set('ollamaUrl', e.target.value)} />
-          </Field>
-          <div className="grid-2">
-            <Field label="Modelo texto">
-              <input className="input" value={draft.ollamaModel} onChange={(e) => set('ollamaModel', e.target.value)} />
-            </Field>
-            <Field label="Modelo visión">
-              <input className="input" value={draft.ollamaVisionModel} onChange={(e) => set('ollamaVisionModel', e.target.value)} />
-            </Field>
-          </div>
+          {text('Dirección', 'ollamaUrl', 'Ollama tiene que arrancar con OLLAMA_ORIGINS=* para aceptar esta app.')}
+          {text('Modelo para texto', 'ollamaModel')}
+          {text('Modelo para fotos', 'ollamaVisionModel')}
         </>
       )}
-
       {(draft.provider === 'gemini' || draft.provider === 'groq') && (
-        <label className="row small muted">
-          <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Mostrar clave
+        <label className="check">
+          <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Mostrar la clave
         </label>
       )}
 
-      <div className="note" style={{ background: 'var(--accent-dim)', color: 'var(--accent)' }}>
-        Las claves se guardan solo en el localStorage de este navegador. No entran en la base de datos, ni en las copias
-        de seguridad, ni en el repositorio.
-      </div>
+      <p className="note">La clave se queda en este dispositivo. No se incluye en las copias de seguridad.</p>
 
       <div className="grid-2">
         <button className="btn" disabled={testing} onClick={() => void test()}>
-          {testing ? <div className="spinner" /> : 'Probar conexión'}
+          {testing ? <div className="spinner" /> : 'Probar'}
         </button>
         <button
           className="btn btn-primary"
           onClick={() => {
             save(draft);
-            toast('Configuración de IA guardada', 'success');
+            toast('Configuración guardada', 'success');
           }}
         >
           Guardar
         </button>
       </div>
-    </section>
+    </Disclosure>
   );
 }
 
 /* ------------------------------------------------------------------ */
 
 function DataSection() {
-  const { repo, invalidate, toast } = useAppData();
+  const { repo, person, people, reload, toast } = useAppData();
+  const confirm = useConfirm();
   const fileRef = useRef<HTMLInputElement>(null);
-  const stamp = today();
+  const hasDemo = useLoad(async (r) => (await r.allWorkouts()).some((w) => w.demo) || (await r.allWeights()).some((w) => w.demo), []);
+
+  // Con varias personas, el fichero dice de quién es.
+  const who = people.length > 1 ? `-${searchKey(person.name).replace(/[^a-z0-9]+/g, '-')}` : '';
 
   const exportJson = async () => {
     const backup = await repo.exportBackup();
-    downloadFile(`fit-ai-backup-${stamp}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    downloadFile(`ironrook-copia${who}-${today()}.json`, JSON.stringify(backup, null, 2), 'application/json');
+    toast('Copia descargada. Guárdala fuera del móvil.', 'success');
   };
 
-  const exportCsv = async (kind: 'meals' | 'sets' | 'weights') => {
+  const exportCsv = async (kind: 'comidas' | 'series' | 'peso') => {
     const backup = await repo.exportBackup();
     const csv =
-      kind === 'meals' ? mealsToCSV(backup.meals) : kind === 'sets' ? setsToCSV(backup.workouts, EXERCISE_MAP) : weightsToCSV(backup.weights);
-    downloadFile(`fit-ai-${kind}-${stamp}.csv`, csv, 'text/csv;charset=utf-8');
+      kind === 'comidas' ? mealsToCSV(backup.meals) : kind === 'series' ? setsToCSV(backup.workouts, EXERCISE_MAP) : weightsToCSV(backup.weights);
+    downloadFile(`ironrook-${kind}${who}-${today()}.csv`, csv, 'text/csv;charset=utf-8');
   };
 
   const importJson = async (file: File) => {
     try {
       const data: unknown = JSON.parse(await file.text());
-      if (!confirm('Se fusionarán los datos de la copia con los actuales (mismo id = se sobrescribe). ¿Continuar?')) return;
+      const ok = await confirm({
+        title: '¿Recuperar esta copia?',
+        text: 'Lo de la copia se suma a lo que ya tienes. Si algo está en los dos sitios, vale lo de la copia. También cambian tus objetivos.',
+        confirmLabel: 'Recuperar',
+      });
+      if (!ok) return;
       const { records } = await repo.importBackup(data);
-      invalidate();
-      toast(`Importados ${records} registros`, 'success');
-    } catch (e) {
-      toast(e instanceof SyntaxError ? 'El fichero no es JSON válido' : 'La copia no tiene el formato esperado', 'error');
+      await reload();
+      toast(`Copia recuperada: ${fmtNum(records)} registros`, 'success');
+    } catch {
+      toast('Ese fichero no es una copia de IronRook', 'error');
     }
   };
 
   const clearDemo = async () => {
-    if (!confirm('Se borrarán los entrenos, comidas y pesajes de demostración. Lo que hayas registrado tú se conserva. ¿Continuar?')) return;
-    const n = await repo.clearDemoData();
-    invalidate();
-    toast(`Demo eliminada (${n} registros). ¡A empezar de cero!`, 'success');
+    const ok = await confirm({
+      title: '¿Quitar los datos de ejemplo?',
+      text: 'Lo que hayas apuntado tú se conserva.',
+      confirmLabel: 'Quitar',
+      danger: true,
+    });
+    if (!ok) return;
+    await repo.clearDemoData();
+    await reload();
+    toast('Datos de ejemplo quitados', 'success');
   };
 
   const resetAll = async () => {
-    if (!confirm('Esto borra TODOS tus datos locales (entrenos, comidas, peso, alimentos y chat). ¿Seguro?')) return;
+    const ok = await confirm({
+      title: people.length > 1 ? `¿Borrar todos los datos de ${person.name}?` : '¿Borrar todos tus datos?',
+      text: 'Entrenos, rutinas, comidas, peso y conversación. No se puede deshacer: descarga antes una copia.',
+      confirmLabel: 'Borrar todo',
+      danger: true,
+    });
+    if (!ok) return;
     await repo.resetAll();
-    invalidate();
-    toast('Datos borrados', 'success');
+    await reload();
+    toast('Datos borrados');
   };
 
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>Datos y copias de seguridad</h2>
+    <section className="card col">
+      <h2 className="section-title">Copia de seguridad</h2>
+      <p className="small muted">Tus datos solo están aquí. Si pierdes el móvil o borras el navegador, la copia es lo único que los salva.</p>
       <button className="btn btn-primary" onClick={() => void exportJson()}>
-        Exportar copia completa (.json)
+        Descargar copia
       </button>
-      <div className="grid-2" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-        <button className="btn btn-sm" onClick={() => void exportCsv('meals')}>
-          CSV comidas
-        </button>
-        <button className="btn btn-sm" onClick={() => void exportCsv('sets')}>
-          CSV series
-        </button>
-        <button className="btn btn-sm" onClick={() => void exportCsv('weights')}>
-          CSV peso
-        </button>
-      </div>
+      <button className="btn" onClick={() => fileRef.current?.click()}>
+        Recuperar una copia
+      </button>
       <input
         ref={fileRef}
         type="file"
@@ -330,14 +329,21 @@ function DataSection() {
           if (f) void importJson(f);
         }}
       />
-      <button className="btn" onClick={() => fileRef.current?.click()}>
-        Importar copia (.json)
-      </button>
-      <button className="btn btn-amber" onClick={() => void clearDemo()}>
-        Limpiar datos de demo y empezar de cero
-      </button>
+      <p className="small muted">Para abrir en Excel:</p>
+      <div className="grid-3">
+        {(['comidas', 'series', 'peso'] as const).map((k) => (
+          <button key={k} className="btn btn-sm" onClick={() => void exportCsv(k)}>
+            {k.charAt(0).toUpperCase() + k.slice(1)}
+          </button>
+        ))}
+      </div>
+      {hasDemo && (
+        <button className="btn" onClick={() => void clearDemo()}>
+          Quitar los datos de ejemplo
+        </button>
+      )}
       <button className="btn btn-danger" onClick={() => void resetAll()}>
-        Borrar todos los datos
+        Borrar todos mis datos
       </button>
     </section>
   );
@@ -366,18 +372,13 @@ function SyncSection() {
   };
 
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <h2>Sincronización (PocketBase)</h2>
-      <p className="small faint" style={{ margin: 0 }}>
-        Opcional. Para cuando tengas tu servidor casero: la app sigue funcionando offline y sube/baja cambios al pulsar
-        sincronizar (last-write-wins por registro).
-      </p>
-      <Field label="URL del servidor">
-        <input className="input num" placeholder="http://192.168.1.50:8090" value={url} onChange={(e) => setUrl(e.target.value)} />
+    <Disclosure title="Sincronizar con tu servidor" status={logged ? `Conectado: ${email}` : 'Solo si tienes un PocketBase propio.'}>
+      <Field label="Dirección del servidor">
+        <input className="input" inputMode="url" placeholder="http://192.168.1.50:8090" value={url} onChange={(e) => setUrl(e.target.value)} />
       </Field>
       {!logged && (
         <div className="grid-2">
-          <Field label="Email">
+          <Field label="Correo">
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Field label="Contraseña">
@@ -385,6 +386,7 @@ function SyncSection() {
           </Field>
         </div>
       )}
+      <p className="tiny faint">Las rutinas y los ejercicios propios no se sincronizan todavía, y lo que borres en un sitio no se borra en el otro.</p>
       <div className="grid-2">
         {logged ? (
           <button
@@ -406,11 +408,11 @@ function SyncSection() {
                 save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
                 setPassword('');
                 setLogged(true);
-                toast('Conectado a PocketBase', 'success');
+                toast('Sesión iniciada', 'success');
               })
             }
           >
-            Iniciar sesión
+            Entrar
           </button>
         )}
         <button
@@ -421,13 +423,13 @@ function SyncSection() {
               save({ ...settings, pocketbaseUrl: url, pocketbaseEmail: email });
               const r = await syncWithPocketBase(url, repo);
               invalidate();
-              toast(`Sincronizado: ↑${r.pushed} ↓${r.pulled}`, 'success');
+              toast(`Sincronizado: ${r.pushed} enviados, ${r.pulled} recibidos`, 'success');
             })
           }
         >
-          {busy ? <div className="spinner" /> : 'Sincronizar ahora'}
+          {busy ? <div className="spinner" /> : 'Sincronizar'}
         </button>
       </div>
-    </section>
+    </Disclosure>
   );
 }

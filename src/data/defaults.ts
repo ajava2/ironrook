@@ -7,7 +7,8 @@ export const DEFAULT_PROFILE: Profile = {
   weightKg: 70,
   goal: 'Ganar músculo',
   targets: { kcal: 2400, protein: 140, carbs: 280, fat: 70 },
-  legDayBonusKcal: 200,
+  // Desactivado de serie: subir las calorías los días de pierna no le sirve a todo el mundo.
+  legDayBonusKcal: 0,
   legDaySetThreshold: 12,
   restSec: 120,
 };

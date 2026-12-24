@@ -32,6 +32,11 @@ export type SyncedStore = 'workouts' | 'meals' | 'weights' | 'foods' | 'favorite
 export class Repository {
   constructor(private readonly db: FitDatabase) {}
 
+  /** Al cambiar de persona: una base abierta no se puede borrar. */
+  close(): void {
+    this.db.close();
+  }
+
   /* ---------- Arranque ---------- */
 
   /** Primera ejecución: perfil por defecto, favoritos y 3 semanas de demo. Idempotente. */

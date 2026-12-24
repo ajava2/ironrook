@@ -1,21 +1,34 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatWeekday, today } from '../../core/dates';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { formatRelative } from '../../core/dates';
+import { fmtClock, fmtNum, plural } from '../../core/format';
 import { detectPR, estimate1RM } from '../../core/oneRepMax';
-import { createWorkout, finalizeWorkout, sessionStats } from '../../core/session';
+import { createWorkout, finalizeWorkout, newWorkoutExercise, sessionStats } from '../../core/session';
+import { defaultTarget, kindOf, timedTotals } from '../../core/sets';
 import { dailyTargets } from '../../core/targets';
-import type { Workout, WorkoutSet, WorkoutTemplate } from '../../core/types';
+import { moveItem } from '../../core/templates';
+import type { Workout, WorkoutExercise, WorkoutSet, WorkoutTemplate } from '../../core/types';
 import { personalRecords, previousSets } from '../../core/volume';
-import { EXERCISE_MAP, exerciseName, SHOULDER_SAFE_SWAPS } from '../../data/catalog';
-import { useAppData, useQuery } from '../../state/AppData';
+import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
+import { useAppData, useLoad } from '../../state/AppData';
 import { useRestTimer } from '../../state/RestTimer';
+import { useToday } from '../../state/useToday';
+import { ActionSheet } from '../../ui/ActionSheet';
+import { useConfirm } from '../../ui/Confirm';
 import { unlockAudio, vibrate } from '../../ui/feedback';
-import { IconPlus, IconTrash } from '../../ui/icons';
+import { IconCalendar, IconChevron, IconDown, IconDumbbell, IconPlus, IconSwap, IconTrash, IconUp } from '../../ui/icons';
+import { EmptyState, Skeleton } from '../../ui/States';
+import { ExerciseCard } from './ExerciseCard';
 import { ExercisePicker } from './ExercisePicker';
 import { TemplatesSection } from './TemplatesSection';
-import { ExerciseCard } from './ExerciseCard';
-import './workout.css';
+import { TimedCard } from './TimedCard';
 import { useCreateExercise } from './useCreateExercise';
+import { useNow } from './useNow';
+import { WorkoutDetailSheet, workoutSummary } from './WorkoutDetailSheet';
+import './workout.css';
 
+const NO_WORKOUTS: Workout[] = [];
+const NO_SETS: WorkoutSet[] = [];
+const HISTORY_PAGE = 6;
 
 export function WorkoutView() {
   const { repo } = useAppData();
@@ -33,7 +46,7 @@ export function WorkoutView() {
     [repo],
   );
 
-  if (active === undefined) return <div className="spinner" />;
+  if (active === undefined) return <Skeleton heights={[150, 150]} />;
   return active ? <ActiveWorkout workout={active} onChange={update} /> : <WorkoutHome onStart={update} />;
 }
 
@@ -41,51 +54,86 @@ export function WorkoutView() {
 
 function WorkoutHome({ onStart }: { onStart: (w: Workout) => void }) {
   const { repo, invalidate, toast } = useAppData();
-  const history = useQuery((r) => r.allWorkouts(), [], [] as Workout[]);
-  const recent = useMemo(() => [...history].reverse().slice(0, 8), [history]);
+  const confirm = useConfirm();
+  const today = useToday();
+  const data = useLoad(async (r) => {
+    const [history, templates] = await Promise.all([r.allWorkouts(), r.allTemplates()]);
+    return { history, templates };
+  }, []);
+  const [limit, setLimit] = useState(HISTORY_PAGE);
+  const [detail, setDetail] = useState<Workout | null>(null);
+  const recent = useMemo(() => [...(data?.history ?? [])].reverse(), [data]);
+
+  if (!data) return <Skeleton heights={[150, 150, 48]} />;
 
   const start = (tpl?: WorkoutTemplate) => {
     unlockAudio();
-    onStart(createWorkout(tpl, history, today()));
+    onStart(createWorkout(tpl, data.history, today));
   };
 
   const remove = async (w: Workout) => {
-    if (!confirm(`¿Borrar "${w.name}" del ${formatWeekday(w.date)}?`)) return;
+    const ok = await confirm({
+      title: '¿Borrar este entreno?',
+      text: `${w.name}, ${formatRelative(w.date, today)}. Desaparecerá también de tu progreso.`,
+      confirmLabel: 'Borrar',
+      danger: true,
+    });
+    if (!ok) return;
     await repo.deleteWorkout(w.id);
+    setDetail(null);
     invalidate();
-    toast('Entreno eliminado');
+    toast('Entreno borrado', 'info', {
+      label: 'Deshacer',
+      run: () => void repo.saveWorkout(w).then(invalidate),
+    });
   };
 
   return (
     <>
-    <TemplatesSection history={history} onStart={start} />
+      <TemplatesSection templates={data.templates} history={data.history} onStart={start} />
+
       <button className="btn btn-block" onClick={() => start()}>
-        <IconPlus size={18} /> Entreno libre
+        <IconDumbbell size={20} /> Entrenar sin rutina
       </button>
 
-      <section className="card">
-        <h2>Historial reciente</h2>
-        {recent.length === 0 && <div className="empty">Aún no hay entrenos</div>}
-        {recent.map((w) => {
-          const s = sessionStats(w);
-          return (
-            <div key={w.id} className="session-row">
-              <div>
-                <div style={{ fontWeight: 650 }}>
-                  {w.name} {w.demo && <span className="chip">demo</span>}
-                </div>
-                <div className="small faint">
-                  {formatWeekday(w.date)} · {s.sets} series · <span className="num">{s.tonnage.toLocaleString('es-ES')}</span> kg ·{' '}
-                  {s.minutes} min
-                </div>
-              </div>
-              <button className="btn btn-sm btn-ghost" onClick={() => remove(w)} aria-label="Borrar entreno">
-                <IconTrash size={16} />
-              </button>
-            </div>
-          );
-        })}
-      </section>
+      {(recent.length > 0 || data.templates.length > 0) && (
+        <div className="section-head">
+          <h2 className="section-title">Historial</h2>
+          {recent.length > 0 && <span className="small faint">{plural(recent.length, 'entreno', 'entrenos')}</span>}
+        </div>
+      )}
+      {/* Recién instalada, un solo mensaje: crear la rutina. El historial vacío sobra. */}
+      {recent.length === 0 ? (
+        data.templates.length > 0 && (
+          <div className="card">
+            <EmptyState icon={IconCalendar} title="Aquí verás tus entrenos" text="Cuando termines el primero, podrás tocarlo para ver cada serie." />
+          </div>
+        )
+      ) : (
+        <div className="list">
+          {recent.slice(0, limit).map((w) => (
+            <button key={w.id} className="list-row" onClick={() => setDetail(w)}>
+              <span className="grow">
+                <span className="title">{w.name}</span>
+                <br />
+                <span className="small faint num">
+                  {formatRelative(w.date, today)} · {workoutSummary(w)}
+                </span>
+              </span>
+              <span className="chevron">
+                <IconChevron size={20} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {recent.length > limit && (
+        <button className="btn btn-ghost" onClick={() => setLimit((n) => n + 20)}>
+          Ver más
+        </button>
+      )}
+
+      {detail && <WorkoutDetailSheet workout={detail} onDelete={() => void remove(detail)} onClose={() => setDetail(null)} />}
     </>
   );
 }
@@ -97,26 +145,63 @@ interface ActiveProps {
   onChange: (w: Workout | null) => void;
 }
 
+/** Aparte para que el segundero solo se redibuje a sí mismo, no todas las tarjetas. */
+function Elapsed({ since }: { since: number }) {
+  const now = useNow(1000);
+  return <strong className="num">{fmtClock((now - since) / 1000)}</strong>;
+}
+
 function ActiveWorkout({ workout, onChange }: ActiveProps) {
   const { repo, profile, invalidate, toast } = useAppData();
+  const confirm = useConfirm();
   const timer = useRestTimer();
   const createExercise = useCreateExercise();
-  const history = useQuery((r) => r.allWorkouts(), [], [] as Workout[]);
+  const history = useLoad((r) => r.allWorkouts(), []) ?? NO_WORKOUTS;
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'swap'; index: number } | null>(null);
-  const [elapsed, setElapsed] = useState(() => Date.now() - workout.startedAt);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setElapsed(Date.now() - workout.startedAt), 1000);
-    return () => window.clearInterval(id);
-  }, [workout.startedAt]);
+  const [menu, setMenu] = useState<number | null>(null);
 
   const records = useMemo(() => personalRecords(history.filter((w) => w.id !== workout.id)), [history, workout.id]);
-  const stats = sessionStats(workout);
-
-  const mutate = useCallback(
-    (fn: (w: Workout) => Workout) => onChange({ ...fn(workout), updatedAt: Date.now() }),
-    [workout, onChange],
+  const exerciseIds = workout.exercises.map((e) => e.exerciseId).join('|');
+  const previous = useMemo(
+    () => new Map(exerciseIds.split('|').map((id) => [id, previousSets(history, id, workout.id)])),
+    [history, exerciseIds, workout.id],
   );
+  const stats = sessionStats(workout);
+  const timed = timedTotals(workout.exercises);
+
+  // Las acciones leen siempre el último entreno sin cambiar de identidad: así solo se
+  // redibuja la tarjeta que cambia.
+  const latest = useRef({ workout, onChange, records, timer, restSec: profile.restSec });
+  latest.current = { workout, onChange, records, timer, restSec: profile.restSec };
+
+  const mutate = useCallback((fn: (w: Workout) => Workout) => {
+    const next = { ...fn(latest.current.workout), updatedAt: Date.now() };
+    latest.current.workout = next;
+    latest.current.onChange(next);
+  }, []);
+
+  const patchExercise = useCallback(
+    (exIdx: number, fn: (ex: WorkoutExercise) => WorkoutExercise) =>
+      mutate((w) => ({ ...w, exercises: w.exercises.map((ex, i) => (i === exIdx ? fn(ex) : ex)) })),
+    [mutate],
+  );
+
+  /** Solo un reloj a la vez: dos avisando a destiempo no hay quien los siga. */
+  const startClock = useCallback(
+    (exIdx: number) => {
+      latest.current.timer.stop();
+      mutate((w) => ({
+        ...w,
+        exercises: w.exercises.map((ex, i) => {
+          const from = ex.sets.findIndex((s) => !s.done);
+          return { ...ex, timer: i === exIdx && from >= 0 ? { startedAt: Date.now(), from } : undefined };
+        }),
+      }));
+    },
+    [mutate],
+  );
+
+  const startRest = useCallback((sec: number) => latest.current.timer.start(sec), []);
 
   const updateSet = useCallback(
     (exIdx: number, setIdx: number, patch: Partial<WorkoutSet>) =>
@@ -132,7 +217,8 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
   const toggleSet = useCallback(
     (exIdx: number, setIdx: number) => {
       unlockAudio();
-      const ex = workout.exercises[exIdx]!;
+      const { workout: w, records: recs, timer: rest, restSec } = latest.current;
+      const ex = w.exercises[exIdx]!;
       const set = ex.sets[setIdx]!;
       const done = !set.done;
       const nextSet: WorkoutSet = { ...set, done, completedAt: done ? Date.now() : undefined };
@@ -140,20 +226,18 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
       if (!done) return;
 
       vibrate(30);
-      timer.start(ex.restSec || profile.restSec);
+      rest.start(ex.restSec || restSec);
 
       const sessionSets = ex.sets.map((s, j) => (j === setIdx ? nextSet : s));
-      const rec = records.get(ex.exerciseId);
-      const pr = detectPR(nextSet, sessionSets, rec);
-      if (pr.any) {
-        vibrate([60, 40, 60, 40, 120]);
-        const name = exerciseName(ex.exerciseId);
-        if (pr.e1rm) toast(`🏆 PR de 1RM estimado en ${name}: ${estimate1RM(nextSet)} kg`, 'success');
-        else if (pr.weight) toast(`🏆 PR de peso en ${name}: ${nextSet.weight} kg`, 'success');
-        else toast(`🏆 PR de volumen en ${name}`, 'success');
-      }
+      const pr = detectPR(nextSet, sessionSets, recs.get(ex.exerciseId));
+      if (!pr.any) return;
+      vibrate([60, 40, 60, 40, 120]);
+      const name = exerciseName(ex.exerciseId);
+      if (pr.weight) toast(`Récord de peso en ${name}: ${fmtNum(nextSet.weight)} kg`, 'record');
+      else if (pr.e1rm) toast(`Récord en ${name}: tu máximo estimado sube a ${fmtNum(estimate1RM(nextSet))} kg`, 'record');
+      else toast(`Récord de volumen en ${name}`, 'record');
     },
-    [workout, updateSet, timer, profile.restSec, records, toast],
+    [updateSet, toast],
   );
 
   const addSet = useCallback(
@@ -178,134 +262,169 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
     [mutate],
   );
 
-  const removeExercise = useCallback(
-    (exIdx: number) => {
-      if (!confirm(`¿Quitar ${exerciseName(workout.exercises[exIdx]!.exerciseId)} de la sesión?`)) return;
-      mutate((w) => ({ ...w, exercises: w.exercises.filter((_, i) => i !== exIdx) }));
-    },
-    [mutate, workout.exercises],
-  );
-
-  const swap = useCallback((exIdx: number) => setPicker({ mode: 'swap', index: exIdx }), []);
+  const removeExercise = async (exIdx: number) => {
+    const ex = workout.exercises[exIdx]!;
+    if (
+      ex.sets.some((s) => s.done) &&
+      !(await confirm({
+        title: `¿Quitar ${exerciseName(ex.exerciseId)}?`,
+        text: 'Se perderán las series que ya has marcado.',
+        confirmLabel: 'Quitar',
+        danger: true,
+      }))
+    )
+      return;
+    mutate((w) => ({ ...w, exercises: w.exercises.filter((_, i) => i !== exIdx) }));
+  };
 
   const pickExercise = (exerciseId: string) => {
-    const prev = previousSets(history, exerciseId);
-    const sets: WorkoutSet[] = Array.from({ length: 3 }, (_, i) => {
-      const ref = prev[i] ?? prev.at(-1);
-      return { weight: ref?.weight ?? 0, reps: ref?.reps ?? 10, done: false };
-    });
+    const kind = kindOf(EXERCISE_MAP.get(exerciseId));
+    const added = newWorkoutExercise(defaultTarget(exerciseId, kind, profile.restSec), history);
     if (picker?.mode === 'swap') {
-      const idx = picker.index;
-      mutate((w) => ({
-        ...w,
-        exercises: w.exercises.map((ex, i) => (i === idx ? { exerciseId, restSec: ex.restSec, sets } : ex)),
-      }));
+      patchExercise(picker.index, (ex) => {
+        const same = kindOf(EXERCISE_MAP.get(ex.exerciseId), ex.sets) === kind;
+        return same ? { ...added, restSec: ex.restSec } : added;
+      });
     } else {
-      mutate((w) => ({ ...w, exercises: [...w.exercises, { exerciseId, restSec: profile.restSec, sets }] }));
+      mutate((w) => ({ ...w, exercises: [...w.exercises, added] }));
     }
     setPicker(null);
   };
 
+  const close = () => {
+    onChange(null);
+    timer.stop();
+  };
+
+  const discard = async () => {
+    const ok = await confirm({
+      title: '¿Descartar el entreno?',
+      text: stats.sets > 0 ? 'No se guardará nada de lo que has marcado.' : 'No has marcado ninguna serie.',
+      confirmLabel: 'Descartar',
+      cancelLabel: 'Seguir',
+      danger: true,
+    });
+    if (ok) close();
+  };
+
   const finish = async () => {
     const final = finalizeWorkout(workout);
-    if (final.exercises.length === 0) {
-      if (!confirm('No has marcado ninguna serie. ¿Descartar el entreno?')) return;
-      onChange(null);
-      timer.stop();
+    if (final.exercises.length === 0) return discard();
+    const pending = workout.exercises.reduce((n, ex) => n + ex.sets.filter((s) => !s.done).length, 0);
+    if (
+      pending > 0 &&
+      !(await confirm({
+        title: '¿Terminar ya?',
+        text: `${plural(pending, 'serie queda', 'series quedan')} sin marcar y no se guardarán.`,
+        confirmLabel: 'Terminar',
+        cancelLabel: 'Seguir',
+      }))
+    )
       return;
-    }
     await repo.saveWorkout(final);
-    onChange(null);
-    timer.stop();
+    close();
     invalidate();
-    const todays = await repo.workoutsOn(final.date);
-    const d = dailyTargets(profile, todays, EXERCISE_MAP);
-    const s = sessionStats(final);
-    toast(`Entreno guardado · ${s.sets} series · ${s.tonnage.toLocaleString('es-ES')} kg`, 'success');
-    if (d.legDay) {
-      window.setTimeout(
-        () => toast(`🍝 Día de pierna pesada: objetivo de hoy +${d.bonusKcal} kcal en carbohidratos`, 'warn'),
-        900,
-      );
-    }
+    const d = dailyTargets(profile, await repo.workoutsOn(final.date), EXERCISE_MAP);
+    toast(`Entreno guardado · ${workoutSummary(final)}`, 'success');
+    if (d.bonusKcal > 0) toast(`Pierna intensa: hoy tu objetivo sube ${d.bonusKcal} kcal`, 'info');
   };
 
-  const discard = () => {
-    if (!confirm('¿Descartar el entreno en curso? Se perderán las series marcadas.')) return;
-    onChange(null);
-    timer.stop();
-  };
-
-  const minutes = Math.floor(elapsed / 60000);
-  const seconds = Math.floor((elapsed % 60000) / 1000);
+  const menuExercise = menu !== null ? workout.exercises[menu] : undefined;
 
   return (
     <>
       <div className="workout-head">
         <div className="stat">
           Tiempo
-          <strong className="num">
-            {minutes}:{String(seconds).padStart(2, '0')}
-          </strong>
+          <Elapsed since={workout.startedAt} />
         </div>
         <div className="stat">
           Series
           <strong className="num">{stats.sets}</strong>
         </div>
-        <div className="stat">
-          Volumen
-          <strong className="num">{stats.tonnage.toLocaleString('es-ES')} kg</strong>
-        </div>
-        <button className="btn btn-primary btn-sm" onClick={finish}>
+        {stats.tonnage === 0 && timed.seconds > 0 ? (
+          <div className="stat">
+            Trabajo
+            <strong className="num">{fmtClock(timed.seconds)}</strong>
+          </div>
+        ) : (
+          <div className="stat">
+            Volumen
+            <strong className="num">{fmtNum(stats.tonnage)} kg</strong>
+          </div>
+        )}
+        <button className="btn btn-primary btn-sm" onClick={() => void finish()}>
           Terminar
         </button>
       </div>
 
-      <div className="small muted" style={{ fontWeight: 650 }}>
-        {workout.name}
-      </div>
+      <h2 className="section-title">{workout.name}</h2>
 
-      {workout.exercises.map((ex, i) => (
-        <ExerciseCard
-          key={`${ex.exerciseId}-${i}`}
-          index={i}
-          meta={EXERCISE_MAP.get(ex.exerciseId)}
-          exercise={ex}
-          previous={previousSets(history, ex.exerciseId, workout.id)}
-          record={records.get(ex.exerciseId)}
-          canSwap={ex.exerciseId in SHOULDER_SAFE_SWAPS}
-          onUpdateSet={updateSet}
-          onToggleSet={toggleSet}
-          onAddSet={addSet}
-          onRemoveSet={removeSet}
-          onRemoveExercise={removeExercise}
-          onSwap={swap}
-        />
-      ))}
+      {workout.exercises.length === 0 && (
+        <div className="card">
+          <EmptyState icon={IconDumbbell} title="¿Por dónde empiezas?" text="Añade el primer ejercicio y ve marcando las series según las haces." />
+        </div>
+      )}
 
-      <button className="btn btn-block" onClick={() => setPicker({ mode: 'add' })}>
+      {workout.exercises.map((ex, i) => {
+        const meta = EXERCISE_MAP.get(ex.exerciseId);
+        const kind = kindOf(meta, ex.sets);
+        const common = { index: i, meta, exercise: ex, previous: previous.get(ex.exerciseId) ?? NO_SETS, onMenu: setMenu };
+        const key = `${ex.exerciseId}-${i}`;
+        return kind === 'strength' ? (
+          <ExerciseCard
+            key={key}
+            {...common}
+            record={records.get(ex.exerciseId)}
+            onUpdateSet={updateSet}
+            onToggleSet={toggleSet}
+            onAddSet={addSet}
+            onRemoveSet={removeSet}
+          />
+        ) : (
+          <TimedCard key={key} {...common} kind={kind} onPatch={patchExercise} onStart={startClock} onRest={startRest} />
+        );
+      })}
+
+      <button className={`btn btn-block${workout.exercises.length === 0 ? ' btn-primary' : ''}`} onClick={() => setPicker({ mode: 'add' })}>
         <IconPlus size={18} /> Añadir ejercicio
       </button>
-      <button className="btn btn-block btn-danger" onClick={discard}>
+      <button className="btn btn-block btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => void discard()}>
         Descartar entreno
       </button>
-      <div className="dock-spacer" />
+      {timer.endsAt && <div className="dock-spacer" />}
+
+      {menu !== null && menuExercise && (
+        <ActionSheet
+          title={exerciseName(menuExercise.exerciseId)}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: 'Cambiar por otro', icon: IconSwap, run: () => setPicker({ mode: 'swap', index: menu }) },
+            {
+              label: 'Subir',
+              icon: IconUp,
+              disabled: menu === 0,
+              run: () => mutate((w) => ({ ...w, exercises: moveItem(w.exercises, menu, menu - 1) })),
+            },
+            {
+              label: 'Bajar',
+              icon: IconDown,
+              disabled: menu === workout.exercises.length - 1,
+              run: () => mutate((w) => ({ ...w, exercises: moveItem(w.exercises, menu, menu + 1) })),
+            },
+            { label: 'Quitar del entreno', icon: IconTrash, danger: true, run: () => void removeExercise(menu) },
+          ]}
+        />
+      )}
 
       {picker && (
         <ExercisePicker
-          title={picker.mode === 'swap' ? 'Sustituir sin cargar el hombro' : 'Añadir ejercicio'}
-          options={
-            picker.mode === 'swap'
-              ? (SHOULDER_SAFE_SWAPS[workout.exercises[picker.index]!.exerciseId] ?? [])
-              : undefined
-          }
+          title={picker.mode === 'swap' ? 'Cambiar por' : 'Añadir ejercicio'}
           onPick={pickExercise}
           onClose={() => setPicker(null)}
-          onCreate={picker.mode === 'add' ? createExercise : undefined}
-
+          onCreate={createExercise}
         />
       )}
     </>
   );
 }
-

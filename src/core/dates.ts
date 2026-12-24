@@ -49,3 +49,22 @@ export function formatShort(iso: ISODate): string {
 export function formatWeekday(iso: ISODate): string {
   return parseISODate(iso).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' });
 }
+
+/** "Jueves, 24 de diciembre", con mayúscula inicial. */
+export function formatLong(iso: ISODate): string {
+  const text = parseISODate(iso).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "Hoy", "Ayer" o "lun, 21 dic". */
+export function formatRelative(iso: ISODate, todayIso: ISODate): string {
+  const diff = daysBetween(iso, todayIso);
+  if (diff === 0) return 'Hoy';
+  if (diff === 1) return 'Ayer';
+  return parseISODate(iso).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Día de la semana con el lunes = 0, como lo guardan las rutinas. */
+export function weekdayIndex(iso: ISODate): number {
+  return (parseISODate(iso).getDay() + 6) % 7;
+}

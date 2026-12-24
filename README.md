@@ -1,6 +1,6 @@
 # IronRook
 
-Una app para apuntar tus entrenos de fuerza y tu comida desde el móvil. Funciona sin conexión,
+Una app para apuntar tus entrenos (pesas, boxeo, cardio…) y tu comida desde el móvil. Funciona sin conexión,
 no necesita cuenta y todo lo que registras se queda en tu propio teléfono.
 
 Empecé a hacerla porque quería algo parecido a Hevy y MyFitnessPal pero en una sola app, sin
@@ -9,15 +9,19 @@ mi familia, así que cada persona crea sus rutinas y tiene sus propios datos.
 
 ## Qué hace
 
-- **Entreno.** Creas tus rutinas (ejercicios, series, rango de repeticiones, descanso), las
-  ordenas y las compartes con un código que se pega en otro móvil. Mientras entrenas ves lo que
+- **Entreno.** Creas las rutinas que quieras, con el nombre y los ejercicios que quieras, las
+  duplicas, las ordenas y las compartes con un código que se pega en otro móvil. Cada ejercicio va
+  por peso y repeticiones, por asaltos (boxeo, comba), por tiempo (planchas) o es cardio. Los
+  asaltos tienen un reloj a pantalla completa que avisa y los marca solo. Mientras entrenas ves lo que
   hiciste la última vez, tienes temporizador de descanso y la app te avisa de récords personales.
 - **Nutrición.** Comidas favoritas en un toque, texto libre ("120 g de arroz"), código de barras,
-  etiquetas y foto del plato. Tiene un objetivo de calorías y macros que se ajusta los días de
-  pierna.
+  etiquetas y foto del plato. Tiene un objetivo de calorías y macros que, si quieres,
+  sube los días de pierna.
 - **Coach.** Un chat que conoce lo que has comido y entrenado ese día.
-- **Progreso.** Peso con línea de tendencia, cumplimiento de calorías, volumen semanal y 1RM
-  estimado.
+- **Progreso.** Peso con línea de tendencia, cumplimiento de calorías, series por músculo, minutos de
+  boxeo y cardio, y 1RM estimado.
+- **Varias personas.** En el mismo dispositivo, cada una con sus rutinas, entrenos, comidas y
+  objetivos. Se cambia con el botón redondo de arriba. No hay contraseñas.
 
 Los ejercicios que no estén en el catálogo se crean desde el propio selector.
 
@@ -27,12 +31,12 @@ Abre la dirección de la app en Safari (iPhone) o Chrome (Android) y elige **Añ
 inicio**. Una vez instalada funciona sin internet.
 
 Como los datos viven en el navegador del móvil, si lo cambias o borras los datos del sitio los
-pierdes. Haz copia de vez en cuando en **Ajustes → Exportar copia completa**.
+pierdes. Haz copia de vez en cuando en **Ajustes → Descargar copia**. Cada persona descarga la suya.
 
 ### La IA es opcional
 
 Sin configurar nada, la app usa un modo local (el texto libre se interpreta con reglas y el coach
-responde con plantillas). Si quieres IA de verdad, crea una clave gratuita de Gemini en
+responde con plantillas; para las fotos te deja escribir los valores a mano). Si quieres IA de verdad, crea una clave gratuita de Gemini en
 <https://aistudio.google.com/apikey> y pégala en **Ajustes → Inteligencia artificial**. La clave
 se guarda solo en tu navegador. También funciona con Groq y con Ollama en local.
 

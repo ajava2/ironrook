@@ -1,5 +1,5 @@
 import { startOfWeek } from './dates';
-import { completedSets, estimate1RM, setVolume } from './oneRepMax';
+import { completedSets, estimate1RM, isLogged, setVolume } from './oneRepMax';
 import type { Exercise, ISODate, MuscleGroup, Workout, WorkoutSet } from './types';
 
 export type Catalog = ReadonlyMap<string, Exercise>;
@@ -21,12 +21,12 @@ export interface VolumeSummary {
   tonnage: number;
 }
 
-export function workoutVolume(workout: Workout, catalog: Catalog, groups: ReadonlySet<MuscleGroup>): VolumeSummary {
+export function workoutVolume(workout: Workout, catalog: Catalog, groups: ReadonlySet<MuscleGroup> | 'all'): VolumeSummary {
   let sets = 0;
   let tonnage = 0;
   for (const ex of workout.exercises) {
     const meta = catalog.get(ex.exerciseId);
-    if (!meta || !groups.has(meta.primary)) continue;
+    if (groups !== 'all' && !(meta && groups.has(meta.primary))) continue;
     const eff = effectiveSets(ex.sets);
     sets += eff.length;
     tonnage += eff.reduce((acc, s) => acc + setVolume(s), 0);
@@ -41,7 +41,7 @@ export interface WeeklyVolume extends VolumeSummary {
 export function weeklyVolume(
   workouts: readonly Workout[],
   catalog: Catalog,
-  groups: ReadonlySet<MuscleGroup> = LOWER_BODY,
+  groups: ReadonlySet<MuscleGroup> | 'all' = LOWER_BODY,
 ): WeeklyVolume[] {
   const byWeek = new Map<ISODate, VolumeSummary>();
   for (const w of workouts) {
@@ -83,6 +83,8 @@ export interface PersonalRecord {
   exerciseId: string;
   bestE1RM: number;
   bestE1RMDate: ISODate;
+  /** Primera sesión con el ejercicio: es la referencia, no un récord. */
+  firstDate: ISODate;
   bestWeight: number;
   bestSessionVolume: number;
 }
@@ -97,6 +99,7 @@ export function personalRecords(workouts: readonly Workout[]): Map<string, Perso
         exerciseId: ex.exerciseId,
         bestE1RM: 0,
         bestE1RMDate: w.date,
+        firstDate: w.date,
         bestWeight: 0,
         bestSessionVolume: 0,
       };
@@ -118,6 +121,11 @@ export function personalRecords(workouts: readonly Workout[]): Map<string, Perso
   return records;
 }
 
+/** Ejercicios cuyo mejor resultado se ha superado desde `since`. La primera sesión no cuenta como récord. */
+export function recordsSince(records: ReadonlyMap<string, PersonalRecord>, since: ISODate): PersonalRecord[] {
+  return [...records.values()].filter((r) => r.bestE1RMDate >= since && r.bestE1RMDate > r.firstDate);
+}
+
 /** Última vez que se hizo el ejercicio: series completadas, para el "Anterior: 100 kg × 8". */
 export function previousSets(
   workouts: readonly Workout[],
@@ -129,8 +137,34 @@ export function previousSets(
     .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt);
   for (const w of sorted) {
     const ex = w.exercises.find((e) => e.exerciseId === exerciseId);
-    const done = ex ? completedSets(ex.sets) : [];
+    const done = ex ? ex.sets.filter(isLogged) : [];
     if (done.length > 0) return done;
   }
   return [];
+}
+
+/** Ejercicios de pesas con más sesiones, de más a menos. Con el mismo número, primero el más reciente. */
+export function mostTrained(workouts: readonly Workout[]): string[] {
+  const seen = new Map<string, { sessions: number; last: ISODate }>();
+  for (const w of workouts) {
+    for (const id of new Set(w.exercises.filter((ex) => completedSets(ex.sets).some((s) => s.weight > 0)).map((ex) => ex.exerciseId))) {
+      const x = seen.get(id);
+      seen.set(id, { sessions: (x?.sessions ?? 0) + 1, last: x && x.last > w.date ? x.last : w.date });
+    }
+  }
+  return [...seen.entries()]
+    .sort(([a, x], [b, y]) => y.sessions - x.sessions || y.last.localeCompare(x.last) || a.localeCompare(b))
+    .map(([id]) => id);
+}
+
+/** Minutos de trabajo por semana en los ejercicios que van por tiempo (boxeo, cardio, planchas). */
+export function weeklyMinutes(workouts: readonly Workout[]): { weekStart: ISODate; minutes: number }[] {
+  const byWeek = new Map<ISODate, number>();
+  for (const w of workouts) {
+    const sec = w.exercises.reduce((n, ex) => n + ex.sets.reduce((m, s) => m + (s.done ? (s.seconds ?? 0) : 0), 0), 0);
+    if (sec > 0) byWeek.set(startOfWeek(w.date), (byWeek.get(startOfWeek(w.date)) ?? 0) + sec);
+  }
+  return [...byWeek.entries()]
+    .map(([weekStart, sec]) => ({ weekStart, minutes: Math.round(sec / 60) }))
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
 }

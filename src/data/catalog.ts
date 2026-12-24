@@ -39,21 +39,52 @@ export const EXERCISES: Exercise[] = [
   { id: 'hammer_curl', name: 'Curl martillo', primary: 'arms', equipment: 'dumbbell', shoulderFriendly: true, increment: 2 },
   { id: 'db_one_arm_row', name: 'Remo unilateral con mancuerna', primary: 'back', secondary: ['rear_delts'], equipment: 'dumbbell', shoulderFriendly: true, increment: 2 },
   { id: 'spanish_squat_iso', name: 'Sentadilla española isométrica (reps = segundos)', primary: 'quads', equipment: 'bodyweight', shoulderFriendly: true, increment: 5 },
+  // Básicos con barra y peso corporal
+  { id: 'bench_press', name: 'Press de banca', primary: 'chest', secondary: ['shoulders', 'arms'], equipment: 'barbell', increment: 2.5 },
+  { id: 'back_squat', name: 'Sentadilla con barra', primary: 'quads', secondary: ['glutes', 'core'], equipment: 'barbell', increment: 2.5 },
+  { id: 'deadlift', name: 'Peso muerto', primary: 'back', secondary: ['hamstrings', 'glutes'], equipment: 'barbell', increment: 2.5 },
+  { id: 'overhead_press', name: 'Press militar con barra', primary: 'shoulders', secondary: ['arms'], equipment: 'barbell', increment: 2.5 },
+  { id: 'barbell_row', name: 'Remo con barra', primary: 'back', secondary: ['rear_delts', 'arms'], equipment: 'barbell', increment: 2.5 },
+  { id: 'hip_thrust', name: 'Hip thrust', primary: 'glutes', secondary: ['hamstrings'], equipment: 'barbell', increment: 5 },
+  { id: 'barbell_curl', name: 'Curl de bíceps con barra', primary: 'arms', equipment: 'barbell', increment: 2.5 },
+  { id: 'db_lateral_raise', name: 'Elevaciones laterales con mancuernas', primary: 'shoulders', equipment: 'dumbbell', increment: 1 },
+  { id: 'goblet_squat', name: 'Sentadilla goblet', primary: 'quads', secondary: ['glutes'], equipment: 'dumbbell', increment: 2 },
+  { id: 'lunge', name: 'Zancadas', primary: 'quads', secondary: ['glutes'], equipment: 'dumbbell', increment: 2 },
+  { id: 'pull_up', name: 'Dominadas', primary: 'back', secondary: ['arms'], equipment: 'bodyweight', increment: 2.5 },
+  { id: 'push_up', name: 'Flexiones', primary: 'chest', secondary: ['arms', 'core'], equipment: 'bodyweight', increment: 2.5 },
+  { id: 'dips', name: 'Fondos en paralelas', primary: 'chest', secondary: ['arms'], equipment: 'bodyweight', increment: 2.5 },
+  { id: 'crunch', name: 'Abdominales', primary: 'core', equipment: 'bodyweight', increment: 2.5 },
+  { id: 'hanging_leg_raise', name: 'Elevaciones de piernas colgado', primary: 'core', equipment: 'bodyweight', increment: 2.5 },
+
+  // Boxeo y otros trabajos por asaltos
+  { id: 'heavy_bag', name: 'Saco de boxeo', tags: 'boxeo golpeo', kind: 'rounds', primary: 'full_body', equipment: 'other', increment: 1 },
+  { id: 'shadow_boxing', name: 'Sombra', tags: 'boxeo', kind: 'rounds', primary: 'full_body', equipment: 'bodyweight', increment: 1 },
+  { id: 'pad_work', name: 'Manoplas', tags: 'boxeo', kind: 'rounds', primary: 'full_body', equipment: 'other', increment: 1 },
+  { id: 'speed_bag', name: 'Pera de velocidad', tags: 'boxeo', kind: 'rounds', primary: 'full_body', equipment: 'other', increment: 1 },
+  { id: 'sparring', name: 'Sparring', tags: 'boxeo', kind: 'rounds', primary: 'full_body', equipment: 'other', increment: 1 },
+  { id: 'jump_rope', name: 'Saltar a la comba', tags: 'boxeo cuerda', kind: 'rounds', primary: 'cardio', equipment: 'other', increment: 1 },
+  { id: 'circuit', name: 'Circuito por intervalos', tags: 'hiit tabata', kind: 'rounds', primary: 'full_body', equipment: 'bodyweight', increment: 1 },
+
+  // Por tiempo
+  { id: 'plank', name: 'Plancha', kind: 'time', primary: 'core', equipment: 'bodyweight', increment: 1 },
+  { id: 'side_plank', name: 'Plancha lateral', kind: 'time', primary: 'core', equipment: 'bodyweight', increment: 1 },
+  { id: 'wall_sit', name: 'Sentadilla en la pared', kind: 'time', primary: 'quads', equipment: 'bodyweight', increment: 1 },
+  { id: 'dead_hang', name: 'Colgarse de la barra', kind: 'time', primary: 'back', equipment: 'bodyweight', increment: 1 },
+  { id: 'stretching', name: 'Estiramientos', tags: 'movilidad', kind: 'time', primary: 'full_body', equipment: 'bodyweight', increment: 1 },
+
+  // Cardio
+  { id: 'running', name: 'Correr', tags: 'running carrera', kind: 'cardio', primary: 'cardio', equipment: 'other', increment: 1 },
+  { id: 'treadmill', name: 'Cinta de correr', kind: 'cardio', primary: 'cardio', equipment: 'machine', increment: 1 },
+  { id: 'walking', name: 'Caminar', kind: 'cardio', primary: 'cardio', equipment: 'other', increment: 1 },
+  { id: 'cycling', name: 'Bicicleta', kind: 'cardio', primary: 'cardio', equipment: 'other', increment: 1 },
+  { id: 'stationary_bike', name: 'Bici estática', kind: 'cardio', primary: 'cardio', equipment: 'machine', increment: 1 },
+  { id: 'elliptical', name: 'Elíptica', kind: 'cardio', primary: 'cardio', equipment: 'machine', increment: 1 },
+  { id: 'rowing_machine', name: 'Remo en máquina (cardio)', kind: 'cardio', primary: 'cardio', equipment: 'machine', increment: 1 },
+  { id: 'swimming', name: 'Natación', kind: 'cardio', primary: 'cardio', equipment: 'other', increment: 1 },
+  { id: 'boxing_class', name: 'Clase de boxeo', tags: 'entrenamiento', kind: 'cardio', primary: 'full_body', equipment: 'other', increment: 1 },
 ];
 
 export const EXERCISE_MAP: Map<string, Exercise> = new Map(EXERCISES.map((e) => [e.id, e]));
-
-/**
- * Sustitutos que reducen la carga en el hombro. Criterio: agarre neutro, trayectoria guiada,
- * sin barra apoyada en trapecios ni presses con rotación interna.
- */
-export const SHOULDER_SAFE_SWAPS: Record<string, string[]> = {
-  smith_incline_press: ['db_neutral_press', 'machine_chest_press'],
-  smith_squat: ['belt_squat', 'v_squat', 'hack_squat'],
-  db_neutral_press: ['machine_chest_press', 'pec_deck'],
-  lat_pulldown: ['single_arm_cable_row', 'chest_supported_row'],
-  cable_lateral_raise: ['face_pull'],
-};
 
 export const TEMPLATES: WorkoutTemplate[] = [
   {
@@ -98,6 +129,20 @@ export function registerExercises(list: readonly Exercise[]): void {
   }
 }
 
+/**
+ * Deja en el catálogo solo estos ejercicios propios. Hace falta al importar una copia o borrar los
+ * datos: si no, seguirían los de antes o faltarían los nuevos hasta recargar.
+ */
+export function setCustomExercises(list: readonly Exercise[]): void {
+  for (let i = EXERCISES.length - 1; i >= 0; i--) {
+    const e = EXERCISES[i]!;
+    if (!e.id.startsWith('custom_')) continue;
+    EXERCISES.splice(i, 1);
+    EXERCISE_MAP.delete(e.id);
+  }
+  registerExercises(list);
+}
+
 export function exerciseName(id: string): string {
   return EXERCISE_MAP.get(id)?.name ?? id;
 }
@@ -114,4 +159,6 @@ export const GROUP_LABEL: Record<MuscleGroup, string> = {
   rear_delts: 'Deltoides posterior',
   arms: 'Brazos',
   core: 'Core',
+  full_body: 'Cuerpo entero',
+  cardio: 'Cardio',
 };

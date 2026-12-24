@@ -2,31 +2,37 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildCoachSystemPrompt,
   localDinnerAdvice,
-  localLegAnalysis,
-  localShoulderSwap,
+  localProgress,
+  localSwap,
   type CoachSnapshot,
 } from '../../core/coach';
-import { addDays, today } from '../../core/dates';
+import { addDays } from '../../core/dates';
+import { fmtNum } from '../../core/format';
 import { uid } from '../../core/id';
 import type { BodyWeight, ChatMessage, Favorite, Workout } from '../../core/types';
-import { EXERCISE_MAP, SHOULDER_SAFE_SWAPS, TEMPLATES } from '../../data/catalog';
+import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import type { AIMessage } from '../../services/ai';
 import { useAppData, useQuery } from '../../state/AppData';
 import { useAISettings } from '../../state/useAISettings';
 import { useDaySummary } from '../../state/useDaySummary';
-import { IconSend, IconTrash } from '../../ui/icons';
+import { useToday } from '../../state/useToday';
+import { useConfirm } from '../../ui/Confirm';
+import { IconChart, IconChevron, IconFood, IconInfo, IconSend, IconSpark, IconSwap, IconTrash } from '../../ui/icons';
 import { Markdown } from '../../ui/Markdown';
 import { Sheet } from '../../ui/Sheet';
+import { EmptyState } from '../../ui/States';
+import { ExercisePicker } from '../workout/ExercisePicker';
 import './coach.css';
 
-type Intent = { kind: 'dinner' } | { kind: 'legs' } | { kind: 'swap'; exerciseId: string } | { kind: 'free' };
+type Intent = { kind: 'dinner' } | { kind: 'progress' } | { kind: 'swap'; exerciseId: string } | { kind: 'free' };
 
 const HISTORY_WINDOW = 12;
 
 export function CoachView() {
   const { repo, profile, toast } = useAppData();
   const { client } = useAISettings();
-  const date = today();
+  const confirm = useConfirm();
+  const date = useToday();
   const day = useDaySummary(date);
   const favorites = useQuery((r) => r.allFavorites(), [], [] as Favorite[]);
   const recentWorkouts = useQuery((r) => r.workoutsBetween(addDays(date, -35), date), [date], [] as Workout[]);
@@ -44,7 +50,7 @@ export function CoachView() {
   }, [repo]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (messages.length > 0) endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages, pending]);
 
   const snapshot: CoachSnapshot = useMemo(
@@ -62,15 +68,15 @@ export function CoachView() {
     switch (intent.kind) {
       case 'dinner':
         return localDinnerAdvice(snapshot);
-      case 'legs':
-        return localLegAnalysis(snapshot, EXERCISE_MAP);
+      case 'progress':
+        return localProgress(snapshot, EXERCISE_MAP);
       case 'swap':
-        return localShoulderSwap(intent.exerciseId, EXERCISE_MAP, SHOULDER_SAFE_SWAPS);
+        return localSwap(intent.exerciseId, EXERCISE_MAP);
       case 'free':
         return [
-          'Estoy en **modo local** (sin IA conectada), así que solo sé responder a las consultas rápidas de arriba.',
+          'Sin IA conectada solo sé responder a las preguntas rápidas de arriba.',
           '',
-          'Para chatear libremente, pega tu API key gratuita de Google AI Studio en Ajustes ⚙ (o configura Groq / Ollama).',
+          'Para preguntarme lo que quieras, conecta una clave gratuita de Google en **Ajustes → Inteligencia artificial**.',
         ].join('\n');
     }
   };
@@ -102,7 +108,7 @@ export function CoachView() {
       await push({
         id: uid('c'),
         role: 'assistant',
-        content: `No pude contactar con ${client.label} (${msg}). Respuesta local:\n\n${localAnswer(intent)}`,
+        content: `No pude contactar con ${client.label} (${msg}). Esto es lo que puedo decirte sin ella:\n\n${localAnswer(intent)}`,
         createdAt: Date.now(),
       });
     } finally {
@@ -110,57 +116,69 @@ export function CoachView() {
     }
   };
 
-  const swapCandidates = TEMPLATES.flatMap((t) => t.exercises.map((e) => e.exerciseId)).filter(
-    (id, i, arr) => arr.indexOf(id) === i && id in SHOULDER_SAFE_SWAPS,
-  );
+  const clear = async () => {
+    const ok = await confirm({ title: '¿Borrar la conversación?', confirmLabel: 'Borrar', danger: true });
+    if (!ok) return;
+    abortRef.current?.abort();
+    await repo.clearChat();
+    setMessages([]);
+  };
 
   return (
-    <>
-      <div className="card spread" style={{ padding: '10px 14px' }}>
-        <span className="provider-pill small">
-          <span className={`dot${client ? '' : ' sim'}`} />
-          {client ? client.label : 'Coach local (sin IA)'}
-        </span>
+    <div className="coach">
+      <div className="spread">
+        <span className="small muted">{client ? `Conectado a ${client.label}` : 'Sin IA: respuestas básicas'}</span>
         <div className="row">
-          <button className="btn btn-ghost btn-sm" onClick={() => setShowContext((v) => !v)}>
-            {showContext ? 'Ocultar' : 'Contexto'}
+          <button className="icon-btn" aria-label="Qué sabe el coach de ti" onClick={() => setShowContext(true)}>
+            <IconInfo />
           </button>
           {messages.length > 0 && (
-            <button
-              className="btn btn-ghost btn-sm"
-              aria-label="Borrar conversación"
-              onClick={async () => {
-                abortRef.current?.abort();
-                await repo.clearChat();
-                setMessages([]);
-              }}
-            >
-              <IconTrash size={16} />
+            <button className="icon-btn" aria-label="Borrar conversación" onClick={() => void clear()}>
+              <IconTrash size={20} />
             </button>
           )}
         </div>
       </div>
-      {showContext && (
-        <div className="card">
-          <div className="small muted">Esto es lo que se inyecta como prompt de sistema en cada mensaje:</div>
-          <div className="context-box">{systemPrompt}</div>
-        </div>
+
+      {messages.length === 0 && (
+        <EmptyState
+          icon={IconSpark}
+          title="¿En qué te ayudo?"
+          text="Tengo delante lo que has comido y entrenado, así que puedo ir al grano."
+        />
       )}
 
-      <div className="quick-prompts">
-        <button onClick={() => void send('¿Qué ceno hoy con lo que me falta de macros?', { kind: 'dinner' })}>
-          🥖 ¿Qué ceno hoy con lo que me falta de macros?
-          <div className="small faint num">
-            Faltan {day.remaining.kcal} kcal · {Math.round(day.remaining.protein)} g proteína
-          </div>
+      <div className="list">
+        <button className="list-row" onClick={() => void send('¿Qué ceno con lo que me falta hoy?', { kind: 'dinner' })}>
+          <IconFood size={20} />
+          <span className="grow">
+            <span className="title">¿Qué ceno hoy?</span>
+            <br />
+            <span className="small faint num">
+              Te quedan {fmtNum(day.remaining.kcal, 0)} kcal y {fmtNum(day.remaining.protein, 0)} g de proteína
+            </span>
+          </span>
+          <span className="chevron">
+            <IconChevron size={20} />
+          </span>
         </button>
-        <button onClick={() => void send('Analiza mi progresión de pierna de este mes', { kind: 'legs' })}>
-          🦵 Analiza mi progresión de pierna de este mes
+        <button className="list-row" onClick={() => void send('Analiza mi progresión de este mes', { kind: 'progress' })}>
+          <IconChart size={20} />
+          <span className="title grow">Mi progresión este mes</span>
+          <span className="chevron">
+            <IconChevron size={20} />
+          </span>
         </button>
-        <button onClick={() => setSwapPicker(true)}>🛡 Sustituye este ejercicio por uno que no cargue el hombro</button>
+        <button className="list-row" onClick={() => setSwapPicker(true)}>
+          <IconSwap size={20} />
+          <span className="title grow">Cambiar un ejercicio por otro</span>
+          <span className="chevron">
+            <IconChevron size={20} />
+          </span>
+        </button>
       </div>
 
-      <div className="chat">
+      <div className="chat" aria-live="polite">
         {messages.map((m) => (
           <div key={m.id} className={`bubble ${m.role}`}>
             {m.role === 'assistant' ? <Markdown text={m.content} /> : m.content}
@@ -171,7 +189,7 @@ export function CoachView() {
             <div className="spinner" /> Pensando…
           </div>
         )}
-        <div ref={endRef} />
+        <div ref={endRef} style={{ scrollMarginBottom: 160 }} />
       </div>
 
       <form
@@ -183,7 +201,8 @@ export function CoachView() {
       >
         <textarea
           rows={1}
-          placeholder={client ? 'Pregunta a tu coach…' : 'Configura la IA en Ajustes para chat libre'}
+          aria-label="Mensaje para el coach"
+          placeholder="Escribe tu pregunta"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -193,33 +212,34 @@ export function CoachView() {
             }
           }}
         />
-        <button className="btn btn-primary btn-sm" type="submit" disabled={!input.trim() || pending} aria-label="Enviar">
-          <IconSend size={18} />
+        <button className="btn send" style={{ padding: 0 }} type="submit" disabled={!input.trim() || pending} aria-label="Enviar">
+          <IconSend size={20} />
         </button>
       </form>
 
-      {swapPicker && (
-        <Sheet title="¿Qué ejercicio quieres sustituir?" onClose={() => setSwapPicker(false)}>
-          <div className="picker-list">
-            {swapCandidates.map((id) => {
-              const e = EXERCISE_MAP.get(id)!;
-              return (
-                <button
-                  key={id}
-                  className="picker-item"
-                  onClick={() => {
-                    setSwapPicker(false);
-                    void send(`Sustituye ${e.name} por un ejercicio que no cargue el hombro`, { kind: 'swap', exerciseId: id });
-                  }}
-                >
-                  <span style={{ fontWeight: 650 }}>{e.name}</span>
-                  {!e.shoulderFriendly && <span className="chip chip-amber">carga hombro</span>}
-                </button>
-              );
-            })}
+      {showContext && (
+        <Sheet title="Qué sabe el coach de ti" onClose={() => setShowContext(false)}>
+          <div className="col">
+            <p className="small muted">
+              {client
+                ? `Con cada pregunta se envía este resumen a ${client.label}. Nada más sale de tu móvil.`
+                : 'Este es el resumen que se enviaría con cada pregunta si conectas una IA. Ahora no sale nada de tu móvil.'}
+            </p>
+            <div className="card inset context-box">{systemPrompt}</div>
           </div>
         </Sheet>
       )}
-    </>
+
+      {swapPicker && (
+        <ExercisePicker
+          title="¿Cuál quieres cambiar?"
+          onClose={() => setSwapPicker(false)}
+          onPick={(id) => {
+            setSwapPicker(false);
+            void send(`¿Por qué ejercicio puedo cambiar ${exerciseName(id)}?`, { kind: 'swap', exerciseId: id });
+          }}
+        />
+      )}
+    </div>
   );
 }

@@ -1,43 +1,54 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { addDays, daysBetween, formatShort } from '../core/dates';
+import { fmtNum as fmtEs } from '../core/format';
 import type { ISODate } from '../core/types';
 import './charts.css';
 
-/** Paleta categórica validada (CVD y contraste) contra la superficie oscura #141414, en este orden fijo. */
+/** Paleta categórica validada (CVD y contraste) contra la superficie oscura #16191c, en este orden fijo. */
 export const SERIES_COLORS = ['#059669', '#8b5cf6', '#d97706'] as const;
-export const NEUTRAL_MARK = '#8b8b94';
+export const NEUTRAL_MARK = '#8b949c';
 
-const M = { top: 12, right: 12, bottom: 22, left: 38 };
+const M = { top: 16, right: 8, bottom: 24, left: 44 };
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T>(null);
+/**
+ * Ancho del hueco de la gráfica. Usa una ref de función porque el hueco no existe hasta que hay
+ * datos: con un efecto de montaje, el observador nunca se enganchaba y se quedaba en 320 px.
+ */
+function useWidth(): [(el: HTMLElement | null) => void, number] {
   const [width, setWidth] = useState(320);
-  useLayoutEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(([entry]) => setWidth(Math.max(200, Math.floor(entry!.contentRect.width))));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLElement | null) => {
+    observer.current?.disconnect();
+    if (!el) return;
+    const measure = () => setWidth(Math.max(200, Math.floor(el.clientWidth)));
+    measure();
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(el);
   }, []);
   return [ref, width];
 }
 
-/** Ticks "bonitos": paso = {1, 2, 2.5, 5} × 10ⁿ, el menor que deja ≤ `count` intervalos. */
-export function niceTicks(min: number, max: number, count = 4): number[] {
+/**
+ * Ticks "bonitos": paso = {1, 2, 2.5, 5} × 10ⁿ. El último siempre llega al máximo, para que ningún
+ * punto se dibuje fuera de la gráfica.
+ */
+/** `minStep` 1 = solo enteros: no existen 0,8 series. */
+export function niceTicks(min: number, max: number, count = 4, minStep = 0): number[] {
   if (min === max) {
     min -= 1;
     max += 1;
   }
   const raw = (max - min) / count;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw)!;
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw && s >= minStep) ?? minStep;
   const start = Math.floor(min / step) * step;
   const ticks: number[] = [];
-  for (let v = start; v <= max + step * 0.5; v += step) ticks.push(Math.round(v * 1000) / 1000);
+  for (let i = 0; ticks.length === 0 || ticks.at(-1)! < max; i++) ticks.push(Math.round((start + i * step) * 1000) / 1000);
   return ticks;
 }
 
 function fmtNum(n: number): string {
-  return Math.abs(n) >= 1000 ? `${Math.round(n / 100) / 10}k` : String(Math.round(n * 10) / 10);
+  return Math.abs(n) >= 10_000 ? `${fmtEs(n / 1000, 1)} mil` : fmtEs(n, 1);
 }
 
 interface TooltipState {
@@ -96,12 +107,12 @@ interface LineChartProps {
 }
 
 export function LineChart({ series, domain, unit, height = 180, ariaLabel, endLabels = false }: LineChartProps) {
-  const [ref, width] = useWidth<HTMLDivElement>();
+  const [ref, width] = useWidth();
   const [tip, setTip] = useState<TooltipState | null>(null);
   const [hoverX, setHoverX] = useState<ISODate | null>(null);
 
   const all = series.flatMap((s) => s.points.map((p) => p.y));
-  if (all.length === 0) return <div className="empty small">Sin datos en este rango</div>;
+  if (all.length === 0) return <p className="chart-empty">No hay nada en estas fechas. Prueba con un periodo más largo.</p>;
 
   const right = endLabels ? 48 : M.right;
   const span = Math.max(1, daysBetween(domain[0], domain[1]));
@@ -166,7 +177,8 @@ export function LineChart({ series, domain, unit, height = 180, ariaLabel, endLa
             <g key={s.id}>
               <path d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {pts.map((p) =>
-                p.x === hoverX ? <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} /> : null,
+                // Con un solo punto no hay línea que dibujar: se enseña el punto.
+                p.x === hoverX || pts.length === 1 ? <circle key={p.x} cx={x(p.x)} cy={y(p.y)} r={4.5} fill={s.color} stroke="var(--surface)" strokeWidth={2} /> : null,
               )}
               {endLabels && last && (
                 <text x={x(last.x) + 6} y={y(last.y)} className="end-label" dominantBaseline="middle">
@@ -218,14 +230,14 @@ interface BarChartProps {
 }
 
 export function BarChart({ bars, color, unit, label, height = 140, ariaLabel, domain, refLine, minY = 0 }: BarChartProps) {
-  const [ref, width] = useWidth<HTMLDivElement>();
+  const [ref, width] = useWidth();
   const [tip, setTip] = useState<TooltipState | null>(null);
   const [hover, setHover] = useState<string | null>(null);
 
-  if (bars.length === 0) return <div className="empty small">Sin datos en este rango</div>;
+  if (bars.length === 0) return <p className="chart-empty">No hay nada en estas fechas. Prueba con un periodo más largo.</p>;
 
   const values = bars.map((b) => b.value).concat(refLine ? [refLine.value] : []);
-  const ticks = niceTicks(minY, Math.max(...values));
+  const ticks = niceTicks(minY, Math.max(...values), 4, 1);
   const yMax = ticks.at(-1)!;
   const yMin = ticks[0]!;
   const plotW = width - M.left - M.right;
@@ -241,7 +253,7 @@ export function BarChart({ bars, color, unit, label, height = 140, ariaLabel, do
   } else {
     const band = plotW / bars.length;
     centers = bars.map((_, i) => M.left + band * (i + 0.5));
-    barW = Math.min(40, band - 6);
+    barW = Math.min(24, band - 6);
   }
 
   const showTip = (b: Bar, cx: number) => {
@@ -321,10 +333,10 @@ export function BarChart({ bars, color, unit, label, height = 140, ariaLabel, do
 
 export function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <section className="card chart-card">
-      <h2 style={{ marginBottom: 2 }}>{title}</h2>
-      {subtitle && <div className="small faint" style={{ marginBottom: 8 }}>{subtitle}</div>}
-      {children}
+    <section className="card">
+      <h2 className="section-title">{title}</h2>
+      {subtitle && <p className="small faint">{subtitle}</p>}
+      <div style={{ marginTop: 'var(--sp-3)' }}>{children}</div>
     </section>
   );
 }

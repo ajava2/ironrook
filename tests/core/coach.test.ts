@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildCoachSystemPrompt, localDinnerAdvice, localLegAnalysis, localShoulderSwap, type CoachSnapshot } from '../../src/core/coach';
-import { EXERCISE_MAP, SHOULDER_SAFE_SWAPS } from '../../src/data/catalog';
+import { buildCoachSystemPrompt, localDinnerAdvice, localProgress, localSwap, type CoachSnapshot } from '../../src/core/coach';
+import { EXERCISE_MAP } from '../../src/data/catalog';
 import { DEFAULT_FAVORITES, DEFAULT_PROFILE } from '../../src/data/defaults';
 import { generateDemo } from '../../src/data/demo';
 
@@ -33,6 +33,8 @@ describe('buildCoachSystemPrompt', () => {
     expect(prompt).toContain('V-Squat');
     expect(prompt).toMatch(/Tendencia \(EMA 7 días\): \d+\.?\d* kg/);
     expect(prompt).toContain('Bocadillo de lomo');
+    // Nada que dé por hecho cómo es la persona.
+    expect(prompt).not.toMatch(/estudiante|hombro delicado/i);
   });
 });
 
@@ -47,14 +49,17 @@ describe('coach local', () => {
     expect(localDinnerAdvice(snapshot({ kcal: 50, protein: 10, carbs: 0, fat: 0 }))).toContain('skyr');
   });
 
-  it('analiza la progresión de pierna del último mes', () => {
-    const text = localLegAnalysis(snapshot(), EXERCISE_MAP);
+  it('analiza la progresión del último mes, no solo la de pierna', () => {
+    const text = localProgress(snapshot(), EXERCISE_MAP);
     expect(text).toContain('V-Squat');
-    expect(text).toMatch(/e1RM [\d.]+ → [\d.]+ kg/);
+    expect(text).toMatch(/máximo estimado [\d,]+ → [\d,]+ kg/);
+    expect(text).not.toContain('pierna');
   });
 
-  it('sustituye un ejercicio por alternativas sin carga en el hombro', () => {
-    const text = localShoulderSwap('smith_incline_press', EXERCISE_MAP, SHOULDER_SAFE_SWAPS);
-    expect(text).toContain('Press neutro con mancuernas');
+  it('sustituye un ejercicio por otros del mismo músculo y clase', () => {
+    expect(localSwap('smith_incline_press', EXERCISE_MAP)).toContain('Press inclinado en máquina');
+    const bag = localSwap('heavy_bag', EXERCISE_MAP);
+    expect(bag).toMatch(/Manoplas|Sombra/);
+    expect(bag).not.toContain('Estiramientos');
   });
 });

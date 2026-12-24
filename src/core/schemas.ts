@@ -128,6 +128,8 @@ const WorkoutBackupSchema = z.object({
           reps: z.number().int().min(0),
           done: z.boolean(),
           completedAt: z.number().optional(),
+          seconds: z.number().min(0).optional(),
+          distanceKm: z.number().min(0).optional(),
         }),
       ),
     }),
@@ -145,7 +147,7 @@ const MealItemBackupSchema = z.object({
 export const TemplateSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(60),
-  focus: z.enum(['legs', 'upper']),
+  focus: z.enum(['legs', 'upper']).optional(),
   weekday: z.number().int().min(0).max(6).optional(),
   order: z.number().optional(),
   updatedAt: z.number().optional(),
@@ -157,22 +159,26 @@ export const TemplateSchema = z.object({
         repMin: z.number().int().min(1).max(100),
         repMax: z.number().int().min(1).max(100),
         restSec: z.number().int().min(0).max(600),
+        workSec: z.number().int().min(1).max(36_000).optional(),
+        distanceKm: z.number().positive().max(1000).optional(),
         note: z.string().max(120).optional(),
       }),
     )
     .max(30),
 });
-export const MUSCLES = ['quads', 'hamstrings', 'glutes', 'adductors', 'calves', 'chest', 'back', 'shoulders', 'rear_delts', 'arms', 'core'] as const;
-export const EQUIPMENT = ['machine', 'smith', 'dumbbell', 'cable', 'barbell', 'bodyweight'] as const;
+export const MUSCLES = ['quads', 'hamstrings', 'glutes', 'adductors', 'calves', 'chest', 'back', 'shoulders', 'rear_delts', 'arms', 'core', 'full_body', 'cardio'] as const;
+export const EQUIPMENT = ['machine', 'smith', 'dumbbell', 'cable', 'barbell', 'bodyweight', 'other'] as const;
+export const KINDS = ['strength', 'rounds', 'time', 'cardio'] as const;
 
 /** Ejercicio creado por el usuario. Los ids propios empiezan por `custom_` para no pisar nunca el catálogo. */
 export const CustomExerciseSchema = z.object({
   id: z.string().regex(/^custom_/),
   name: z.string().trim().min(1).max(60),
+  kind: z.enum(KINDS).optional(),
   primary: z.enum(MUSCLES),
   secondary: z.array(z.enum(MUSCLES)).max(3).optional(),
   equipment: z.enum(EQUIPMENT),
-  shoulderFriendly: z.boolean(),
+  shoulderFriendly: z.boolean().optional(),
   increment: z.number().min(0.25).max(50),
 });
 export const BackupSchema = z.object({

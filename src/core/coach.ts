@@ -1,11 +1,13 @@
 import { addDays, formatWeekday } from './dates';
+import { fmtNum, fmtSigned } from './format';
 import { sumMacros } from './macros';
 import { estimate1RM } from './oneRepMax';
 import { rankByRemaining } from './suggest';
 import type { DailyTargets } from './targets';
+import { describeTimed, kindOf } from './sets';
 import { emaTrend, weeklyRate, type DatedValue } from './trend';
-import type { BodyWeight, Favorite, ISODate, Macros, MealEntry, Profile, Workout } from './types';
-import { e1rmHistory, LOWER_BODY, workoutVolume, type Catalog } from './volume';
+import type { BodyWeight, Exercise, Favorite, ISODate, Macros, MealEntry, Profile, Workout } from './types';
+import { e1rmHistory, mostTrained, workoutVolume, type Catalog } from './volume';
 
 export interface CoachSnapshot {
   date: ISODate;
@@ -19,9 +21,12 @@ export interface CoachSnapshot {
 
 const fmt = (m: Macros) => `${Math.round(m.kcal)} kcal · P ${Math.round(m.protein)} g · C ${Math.round(m.carbs)} g · G ${Math.round(m.fat)} g`;
 
+/** Lo más destacado de un entreno: la mejor serie de cada ejercicio, o el tiempo en los que no son de pesas. */
 function bestSetLine(w: Workout, catalog: Catalog): string {
   const tops = w.exercises
     .map((ex) => {
+      const timed = ex.sets.filter((s) => s.done && (s.seconds || s.distanceKm));
+      if (timed.length > 0) return `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${describeTimed(timed)}`;
       const best = ex.sets.filter((s) => s.done).sort((a, b) => estimate1RM(b) - estimate1RM(a))[0];
       return best ? `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${best.weight}×${best.reps}` : null;
     })
@@ -45,9 +50,9 @@ export function buildCoachSystemPrompt(s: CoachSnapshot, catalog: Catalog): stri
   const { profile, day } = s;
   const lines: string[] = [];
   lines.push(
-    `Eres el coach personal de fuerza y nutrición de un estudiante de ingeniería (${profile.heightCm} cm, ${profile.weightKg} kg). Objetivo: ${profile.goal}.`,
+    `Eres el coach personal de entrenamiento y nutrición de una persona de ${profile.heightCm} cm y ${profile.weightKg} kg. Lo que busca, en sus palabras: ${profile.goal}.`,
     'Responde en español, directo y concreto, sin relleno, en menos de 180 palabras salvo que te pidan detalle. Usa los números del contexto.',
-    'Preferencias: comidas rápidas, bocadillos y sándwiches. Hombro delicado: evita press tras nuca, press militar con barra, fondos y aperturas profundas; prioriza agarre neutro, máquinas guiadas y poleas.',
+    'No des por hecho lesiones, gustos ni experiencia: si importan para la respuesta y no están aquí, pregunta. Ante dolor o lesión, recomienda consultar con un profesional.',
     '',
     `## Hoy (${formatWeekday(s.date)})`,
     `Objetivo: ${fmt(day.targets)}${day.legDay ? ` (incluye +${day.bonusKcal} kcal en carbos por día de pierna pesada, ${day.lowerBodySets} series)` : ''}`,
@@ -66,8 +71,8 @@ export function buildCoachSystemPrompt(s: CoachSnapshot, catalog: Catalog): stri
   const week = s.recentWorkouts.filter((w) => w.date > since);
   if (week.length === 0) lines.push('Ninguno.');
   for (const w of week) {
-    const lower = workoutVolume(w, catalog, LOWER_BODY);
-    lines.push(`- ${formatWeekday(w.date)} ${w.name}: ${lower.sets} series de pierna; top: ${bestSetLine(w, catalog)}`);
+    const { sets } = workoutVolume(w, catalog, 'all');
+    lines.push(`- ${formatWeekday(w.date)} ${w.name}: ${sets > 0 ? `${sets} series de pesas; ` : ''}lo mejor: ${bestSetLine(w, catalog)}`);
   }
 
   const { trend, weekly } = weightTrendSummary(s.weights);
@@ -100,7 +105,7 @@ export function localDinnerAdvice(s: CoachSnapshot): string {
     'Lo que mejor encaja de tus favoritos:',
     ...top.map(
       (c, i) =>
-        `${i + 1}. **${c.name}** — ${Math.round(c.macros.kcal)} kcal, P ${Math.round(c.macros.protein)} g${c.fitsKcal ? '' : ' (te pasarías un poco: reduce el pan)'}`,
+        `${i + 1}. **${c.name}** — ${Math.round(c.macros.kcal)} kcal, P ${Math.round(c.macros.protein)} g${c.fitsKcal ? '' : ' (te pasarías un poco: ponte menos cantidad)'}`,
     ),
   ];
   const best = top[0];
@@ -111,46 +116,69 @@ export function localDinnerAdvice(s: CoachSnapshot): string {
   return lines.join('\n');
 }
 
-export function localLegAnalysis(s: CoachSnapshot, catalog: Catalog): string {
+const PROGRESS_SHOWN = 15;
+
+/** Progresión del último mes en los ejercicios de pesas que más haces, y tiempo del resto. */
+export function localProgress(s: CoachSnapshot, catalog: Catalog): string {
   const since = addDays(s.date, -30);
   const monthly = s.recentWorkouts.filter((w) => w.date >= since);
-  const legIds = [...catalog.values()].filter((e) => LOWER_BODY.has(e.primary)).map((e) => e.id);
   const rows: string[] = [];
-  for (const id of legIds) {
-    const hist = e1rmHistory(monthly, id);
+  for (const id of mostTrained(monthly)) {
+    const hist = e1rmHistory(monthly, id).filter((p) => p.e1rm > 0);
     if (hist.length < 2) continue;
     const first = hist[0]!;
     const last = hist.at(-1)!;
     const delta = Math.round((last.e1rm - first.e1rm) * 10) / 10;
     const pct = Math.round((delta / first.e1rm) * 1000) / 10;
-    rows.push(`- **${catalog.get(id)!.name}**: e1RM ${first.e1rm} → ${last.e1rm} kg (${delta >= 0 ? '+' : ''}${pct} %), última ${last.weight}×${last.reps}`);
+    rows.push(
+      `- **${catalog.get(id)?.name ?? id}**: máximo estimado ${fmtNum(first.e1rm)} → ${fmtNum(last.e1rm)} kg (${fmtSigned(pct)} %), última ${fmtNum(last.weight)} × ${last.reps}`,
+    );
+    if (rows.length === PROGRESS_SHOWN) break;
   }
-  if (rows.length === 0) return 'Aún no hay dos sesiones de pierna en los últimos 30 días para comparar. Registra al menos dos y vuelve a preguntar.';
-  const sessions = monthly.filter((w) => workoutVolume(w, catalog, LOWER_BODY).sets >= 6);
-  const totalSets = sessions.reduce((a, w) => a + workoutVolume(w, catalog, LOWER_BODY).sets, 0);
-  const weeks = Math.max(1, Math.round(30 / 7));
+  const minutes = Math.round(
+    monthly.reduce((n, w) => n + w.exercises.reduce((m, ex) => m + ex.sets.reduce((k, x) => k + (x.done ? (x.seconds ?? 0) : 0), 0), 0), 0) / 60,
+  );
+  if (rows.length === 0 && minutes === 0) {
+    return 'Aún no hay dos sesiones del mismo ejercicio en los últimos 30 días para comparar. Registra al menos dos y vuelve a preguntar.';
+  }
   return [
-    `Últimos 30 días: ${sessions.length} sesiones de pierna, ~${Math.round(totalSets / weeks)} series efectivas/semana.`,
-    '',
-    ...rows,
-    '',
-    'Regla práctica: si un ejercicio sube <1 % en un mes con el mismo rango de reps, añade 1 serie o cambia el rango; si sube >5 %, mantén y no toques nada.',
+    `Últimos 30 días: ${monthly.length} ${monthly.length === 1 ? 'entreno' : 'entrenos'}${minutes > 0 ? `, con ${minutes} min de boxeo, cardio o trabajo por tiempo` : ''}.`,
+    ...(rows.length > 0
+      ? [
+          '',
+          ...rows,
+          '',
+          'Regla práctica: si un ejercicio sube <1 % en un mes con el mismo rango de reps, añade 1 serie o cambia el rango; si sube >5 %, mantén y no toques nada.',
+        ]
+      : []),
   ].join('\n');
 }
 
-export function localShoulderSwap(exerciseId: string, catalog: Catalog, swaps: Record<string, string[]>): string {
+const SWAPS_SHOWN = 4;
+
+/** Ejercicios de la misma clase y músculo. Primero, los que además comparten músculos secundarios. */
+export function similarExercises(ex: Exercise, catalog: Catalog): Exercise[] {
+  const shared = (o: Exercise) => (o.secondary ?? []).filter((m) => ex.secondary?.includes(m)).length;
+  return [...catalog.values()]
+    .filter((o) => o.id !== ex.id && o.primary === ex.primary && kindOf(o) === kindOf(ex))
+    .sort((a, b) => shared(b) - shared(a) || a.name.localeCompare(b.name, 'es'))
+    .slice(0, SWAPS_SHOWN);
+}
+
+const UPPER_PUSH_PULL = new Set(['chest', 'back', 'shoulders', 'rear_delts']);
+
+export function localSwap(exerciseId: string, catalog: Catalog): string {
   const ex = catalog.get(exerciseId);
   if (!ex) return 'No encuentro ese ejercicio en el catálogo.';
-  const options = (swaps[exerciseId] ?? []).map((id) => catalog.get(id)).filter((e) => e !== undefined);
-  if (options.length === 0) {
-    return ex.shoulderFriendly
-      ? `**${ex.name}** ya es amigable con el hombro. Mantén codos a ~45° del torso y rango sin dolor.`
-      : `No tengo sustituto registrado para **${ex.name}**. Busca una variante guiada con agarre neutro.`;
-  }
+  const options = similarExercises(ex, catalog);
+  if (options.length === 0) return `No tengo otro parecido a **${ex.name}**. Puedes crear el tuyo al añadir un ejercicio.`;
+  const strength = kindOf(ex) === 'strength';
   return [
-    `Para **${ex.name}** sin cargar el hombro:`,
-    ...options.map((o, i) => `${i + 1}. **${o.name}**`),
+    `En lugar de **${ex.name}** puedes hacer:`,
+    ...options.map((o, i) => `${i + 1}. **${o.name}**${o.shoulderFriendly && UPPER_PUSH_PULL.has(o.primary) ? ' (más suave para el hombro)' : ''}`),
     '',
-    'Por qué: trayectoria guiada, agarre neutro y sin rotación interna bajo carga. Empieza con un 10-15 % menos de peso y las mismas repeticiones.',
+    strength
+      ? 'Trabajan el mismo músculo principal. Empieza con menos peso del que crees y las mismas repeticiones.'
+      : 'Puedes mantener la misma duración y el mismo descanso.',
   ].join('\n');
 }

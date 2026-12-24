@@ -20,16 +20,29 @@ export type MuscleGroup =
   | 'shoulders'
   | 'rear_delts'
   | 'arms'
-  | 'core';
+  | 'core'
+  | 'full_body'
+  | 'cardio';
+
+/**
+ * Qué se apunta en cada serie:
+ * strength = peso y repeticiones · rounds = asaltos con descanso · time = series por tiempo ·
+ * cardio = duración y distancia.
+ */
+export type ExerciseKind = 'strength' | 'rounds' | 'time' | 'cardio';
 
 export interface Exercise {
   id: string;
   name: string;
+  /** Sin clase = pesas, que es lo que eran todos los ejercicios antes de existir este campo. */
+  kind?: ExerciseKind;
   primary: MuscleGroup;
   secondary?: MuscleGroup[];
-  equipment: 'machine' | 'smith' | 'dumbbell' | 'cable' | 'barbell' | 'bodyweight';
+  /** Otras palabras con las que se puede buscar. */
+  tags?: string;
+  equipment: 'machine' | 'smith' | 'dumbbell' | 'cable' | 'barbell' | 'bodyweight' | 'other';
   /** Carga baja sobre la articulación glenohumeral (sin rotación interna forzada ni overhead). */
-  shoulderFriendly: boolean;
+  shoulderFriendly?: boolean;
   /** Paso de carga típico de la máquina/barra, usado por los botones rápidos. */
   increment: number;
 }
@@ -40,14 +53,18 @@ export interface TemplateExercise {
   repMin: number;
   repMax: number;
   restSec: number;
+  /** Duración de cada asalto o serie. Si existe, el ejercicio va por tiempo y repMin/repMax valen 1. */
+  workSec?: number;
+  distanceKm?: number;
   note?: string;
 }
 
 export interface WorkoutTemplate {
   id: string;
   name: string;
-  focus: 'legs' | 'upper';
-  /** Día habitual (0=domingo … 6=sábado, como Date.getDay()). */
+  /** Solo en rutinas antiguas, de cuando había que elegir pierna o tren superior. Ya no se usa. */
+  focus?: 'legs' | 'upper';
+  /** Día habitual (0 = lunes … 6 = domingo). */
   weekday?: number;
   /** Posición en la lista (menor = antes). */
   order?: number;
@@ -60,12 +77,25 @@ export interface WorkoutSet {
   reps: number;
   done: boolean;
   completedAt?: number;
+  /** Series por tiempo: segundos de trabajo. En ellas reps = 0, para no contar como volumen ni récord. */
+  seconds?: number;
+  distanceKm?: number;
+}
+
+/** Reloj en marcha de un ejercicio por asaltos, por tiempo o de cardio. Ver `core/intervals.ts`. */
+export interface ExerciseTimer {
+  startedAt: number;
+  pausedAt?: number;
+  /** Primera serie que cubre el reloj: las anteriores ya estaban hechas. */
+  from: number;
 }
 
 export interface WorkoutExercise {
   exerciseId: string;
   restSec: number;
   sets: WorkoutSet[];
+  /** Solo mientras corre; no pasa al historial. */
+  timer?: ExerciseTimer;
 }
 
 export interface Workout {
