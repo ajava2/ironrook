@@ -26,17 +26,6 @@
   color: var(--on-accent);
 }
 
-.today-active {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  background: var(--accent-dim);
-}
-
-.today-active .small {
-  color: var(--accent-text);
-}
-
 .today-name {
   font-size: var(--fs-lg);
   margin: 2px 0 var(--sp-1);
@@ -86,4 +75,44 @@ button.card {
   background: var(--accent);
   box-shadow: none;
   color: var(--on-accent);
+}
+
+.greeting {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hero.hero-col {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--sp-6) var(--sp-4) var(--sp-4);
+}
+
+.hero-col .today-name {
+  font-size: var(--fs-xl);
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+
+.quick-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 88px;
+  padding: var(--sp-2) var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.quick-grid svg {
+  color: var(--accent-text);
 }

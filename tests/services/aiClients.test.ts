@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ClaudeClient } from '../../src/services/ai/claude';
 import { GeminiClient } from '../../src/services/ai/gemini';
 import { OllamaClient } from '../../src/services/ai/ollama';
 import { OpenAICompatClient } from '../../src/services/ai/openaiCompat';
@@ -47,9 +48,9 @@ describe('GeminiClient', () => {
 
   it('traduce errores HTTP a mensajes útiles', async () => {
     mockFetch({ error: { message: 'API key not valid' } }, 400);
-    await expect(new GeminiClient('X').chat([{ role: 'user', content: 'a' }])).rejects.toThrow(/HTTP 400: API key not valid/);
+    await expect(new GeminiClient('X').chat([{ role: 'user', content: 'a' }])).rejects.toThrow(/no acepta tu clave/);
     mockFetch({ error: { message: 'quota' } }, 429);
-    await expect(new GeminiClient('X').chat([{ role: 'user', content: 'a' }])).rejects.toThrow(/Límite gratuito/);
+    await expect(new GeminiClient('X').chat([{ role: 'user', content: 'a' }])).rejects.toThrow(/límite de uso/);
   });
 
   it('respuesta vacía o bloqueada es un AIError', async () => {
@@ -68,6 +69,25 @@ describe('OpenAICompatClient (Groq)', () => {
     expect(req.body.model).toBe('vision');
     expect(req.body.response_format).toEqual({ type: 'json_object' });
     expect(req.body.messages[1].content[1].image_url.url).toBe('data:image/jpeg;base64,AAAA');
+  });
+});
+
+describe('ClaudeClient', () => {
+  it('llama a la API desde el navegador con la clave propia y separa el sistema', async () => {
+    const fn = mockFetch({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Hola' }], stop_reason: 'end_turn' });
+    const out = await new ClaudeClient('sk', 'modelo').chat([{ role: 'system', content: 'contexto' }, { role: 'user', content: 'hola' }]);
+    const req = lastRequest(fn);
+    expect(out).toBe('Hola');
+    expect(req.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(req.headers).toMatchObject({ 'x-api-key': 'sk', 'anthropic-dangerous-direct-browser-access': 'true' });
+    expect(req.body).toMatchObject({ model: 'modelo', system: 'contexto', messages: [{ role: 'user', content: 'hola' }] });
+  });
+
+  it('dice qué pasa si no hay saldo o la clave está mal', async () => {
+    mockFetch({ error: { message: 'Your credit balance is too low' } }, 400);
+    await expect(new ClaudeClient('sk', 'm').chat([{ role: 'user', content: 'a' }])).rejects.toMatchObject({ kind: 'credit' });
+    mockFetch({ error: { message: 'invalid x-api-key' } }, 401);
+    await expect(new ClaudeClient('sk', 'm').chat([{ role: 'user', content: 'a' }])).rejects.toMatchObject({ kind: 'key' });
   });
 });
 

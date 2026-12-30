@@ -3,11 +3,19 @@ import type { FoodItem } from '../core/types';
 
 const FIELDS = 'code,product_name,product_name_es,generic_name,brands,nutriments';
 
+const TIMEOUT_MS = 15_000;
+
 export async function fetchProduct(barcode: string, signal?: AbortSignal): Promise<FoodItem | null> {
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${FIELDS}`;
-  const res = await fetch(url, { signal });
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: signal ?? AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new Error('No he podido buscar ese código en OpenFoodFacts. Revisa la conexión y prueba otra vez.');
+  }
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`OpenFoodFacts respondió HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`OpenFoodFacts no contesta bien ahora mismo (error ${res.status}). Prueba en un minuto o escribe los valores con «Etiqueta».`);
   return parseOpenFoodFacts(barcode, await res.json());
 }
 
@@ -31,7 +39,7 @@ export async function searchProducts(query: string): Promise<FoodItem[]> {
     lc: 'es',
     fields: FIELDS,
   });
-  const ask = () => fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`, { signal: AbortSignal.timeout(15_000) });
+  const ask = () => fetch(`https://world.openfoodfacts.org/cgi/search.pl?${params}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   let res: Response;
   try {
     res = await ask();

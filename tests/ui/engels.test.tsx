@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/App';
+import { PeopleStore } from '../../src/data/people';
 import { AppDataProvider } from '../../src/state/AppData';
 import { RestTimerProvider } from '../../src/state/RestTimer';
 
@@ -36,6 +37,9 @@ async function train(user: UserEvent) {
 describe('conectar con Engels', () => {
   it('apagado no envía; encendido envía; si falla, espera y lo reintenta; y solo los de la primera persona', { timeout: 20_000 }, async () => {
     const user = userEvent.setup();
+    const store = await PeopleStore.open();
+    await store.add('Marta');
+    store.close();
     render(
       <AppDataProvider>
         <RestTimerProvider>
@@ -74,10 +78,8 @@ describe('conectar con Engels', () => {
     await screen.findByText('Encendido');
     expect(Object.keys(JSON.parse(fetchMock.mock.calls[1]![1].body as string) as object)).toEqual(['fecha', 'tipo', 'series', 'duracionMin']);
 
-    await user.click(screen.getByRole('button', { name: /Cambiar de persona/ }));
-    await user.click(screen.getByRole('button', { name: /Añadir a alguien/ }));
-    await user.type(screen.getByLabelText('Nombre'), 'Marta');
-    await user.click(screen.getByRole('button', { name: 'Añadir' }));
+    await user.click(screen.getByRole('button', { name: 'Cambiar o quitar' }));
+    await user.click(screen.getByRole('button', { name: 'Marta' }));
     await screen.findByText('Objetivos de Marta');
     expect(screen.queryByText('Conectar con Engels')).toBeNull();
     go('workout');

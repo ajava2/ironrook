@@ -16,8 +16,9 @@ import { useToday } from '../../state/useToday';
 import { ActionSheet } from '../../ui/ActionSheet';
 import { useConfirm } from '../../ui/Confirm';
 import { unlockAudio, vibrate } from '../../ui/feedback';
-import { IconCalendar, IconChart, IconChevron, IconDown, IconDumbbell, IconPlus, IconSwap, IconTrash, IconUp } from '../../ui/icons';
+import { IconCalendar, IconChart, IconChevron, IconDown, IconDumbbell, IconPlus, IconSpark, IconSwap, IconTrash, IconUp } from '../../ui/icons';
 import { EmptyState, Skeleton } from '../../ui/States';
+import { DayPlanSheet } from './DayPlanSheet';
 import { ExerciseCard } from './ExerciseCard';
 import { ExercisePicker } from './ExercisePicker';
 import { ExerciseSheet } from './ExerciseSheet';
@@ -88,12 +89,25 @@ function WorkoutHome() {
   }, []);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [detail, setDetail] = useState<Workout | null>(null);
+  const [planning, setPlanning] = useState(false);
   const recent = useMemo(() => [...(data?.history ?? [])].reverse(), [data]);
 
   if (!data) return <Skeleton heights={[150, 150, 48]} />;
 
   return (
     <>
+      <button className="hero" onClick={() => setPlanning(true)}>
+        <span className="hero-icon">
+          <IconSpark size={24} />
+        </span>
+        <span className="grow">
+          <span className="title">¿Qué entreno hoy?</span>
+          <br />
+          <span className="small">Dime cuánto tiempo tienes, qué te molesta o qué no te apetece, y te lo monto</span>
+        </span>
+        <IconChevron size={20} />
+      </button>
+
       <TemplatesSection templates={data.templates} history={data.history} onStart={(tpl) => void start(tpl)} />
 
       <button className="btn btn-block" onClick={() => void start()}>
@@ -138,6 +152,7 @@ function WorkoutHome() {
       )}
 
       {detail && <WorkoutSheet workout={detail} onClose={() => setDetail(null)} />}
+      {planning && <DayPlanSheet onClose={() => setPlanning(false)} />}
     </>
   );
 }

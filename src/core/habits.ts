@@ -1,4 +1,5 @@
 import { addDays, startOfWeek, weekdayIndex } from './dates';
+import { daysOf } from './templates';
 import type { ISODate, MuscleGroup, Workout, WorkoutTemplate } from './types';
 import { effectiveSets, type Catalog } from './volume';
 
@@ -21,15 +22,14 @@ export function weekStreak(workouts: readonly Workout[], today: ISODate): number
   return n;
 }
 
-/** La rutina que toca: la de este día de la semana o, si ninguna tiene día, la que hace más que no haces. */
+/** La rutina que toca: la de este día de la semana o, si ninguna lo tiene, de las que van sin día. Si hay varias, la que hace más que no haces. */
 export function nextTemplate(templates: readonly WorkoutTemplate[], workouts: readonly Workout[], today: ISODate): WorkoutTemplate | undefined {
-  const byDay = templates.find((t) => t.weekday === weekdayIndex(today));
-  if (byDay) return byDay;
   const last = new Map<string | undefined, ISODate>();
   for (const w of workouts) if ((last.get(w.templateId) ?? '') < w.date) last.set(w.templateId, w.date);
   // Si unas tienen día y otras no, las que lo tienen esperan al suyo.
-  const free = templates.filter((t) => t.weekday === undefined);
-  return free.reduce<WorkoutTemplate | undefined>(
+  const forToday = templates.filter((t) => daysOf(t).includes(weekdayIndex(today)));
+  const pool = forToday.length > 0 ? forToday : templates.filter((t) => daysOf(t).length === 0);
+  return pool.reduce<WorkoutTemplate | undefined>(
     (best, t) => (!best || (last.get(t.id) ?? '') < (last.get(best.id) ?? '') ? t : best),
     undefined,
   );

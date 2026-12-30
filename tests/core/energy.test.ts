@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planTargets, restingKcal } from '../../src/core/energy';
+import { activityForDays, planAdvice, planTargets, restingKcal } from '../../src/core/energy';
 import { kcalFromMacros } from '../../src/core/macros';
 import { ProfileSchema } from '../../src/core/schemas';
 import type { BodyInfo } from '../../src/core/types';
@@ -34,5 +34,20 @@ describe('calculadora de objetivos', () => {
               expect(targets.kcal).toBeGreaterThanOrEqual(1200);
               ProfileSchema.parse({ ...DEFAULT_PROFILE, targets, body: { sex, age, activity, pace } });
             }
+  });
+});
+
+describe('días de entreno y consejo', () => {
+  it('los días dan el factor de actividad', () => {
+    expect([0, 1, 3, 4, 5, 6, 7].map(activityForDays)).toEqual(['low', 'light', 'light', 'medium', 'medium', 'high', 'high']);
+  });
+  it('hace la cuenta de Mifflin-St Jeor paso a paso', () => {
+    const plan = planTargets({ sex: 'male', age: 30, activity: activityForDays(4), pace: 'gain', days: 4 }, 80, 180);
+    // 10·80 + 6,25·180 − 5·30 + 5 = 1780; × 1,55 = 2759; + 10 % = 3035
+    expect(plan).toMatchObject({ resting: 1780, maintenance: 2750, targets: { kcal: 3050 } });
+  });
+  it('a un menor no le habla de bajar de peso', () => {
+    const body = { sex: 'female', age: 16, activity: 'light', pace: 'lose', days: 3 } as const;
+    expect(planAdvice(body, planTargets(body, 60, 165), 60)).not.toMatch(/bajar/);
   });
 });

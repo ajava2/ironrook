@@ -5,13 +5,14 @@ no necesita cuenta y todo lo que registras se queda en tu propio teléfono.
 
 Empecé a hacerla porque quería algo parecido a Hevy y MyFitnessPal pero en una sola app, sin
 suscripción y con mis rutinas bajo mi control. La fui ampliando para que pudiera usarla también
-mi familia, así que cada persona crea sus rutinas y tiene sus propios datos.
+mi familia: cada uno la instala en su móvil, con sus rutinas y sus datos.
 
 ## Qué hace
 
 - **Hoy.** La portada: calorías que quedan, la rutina que toca, los días que has entrenado esta semana y tu
-  peso.
-- **Entreno.** Creas las rutinas que quieras, con el nombre y los ejercicios que quieras, las
+  peso, y tres atajos: qué entreno, qué como y preguntar.
+- **Entreno.** «¿Qué entreno hoy?» te monta una sesión según el tiempo que tienes, lo que te molesta y lo que no
+  te apetece. Hay rutinas típicas para empezar, y creas las que quieras, con uno o varios días de la semana. Las
   duplicas, las ordenas y las compartes con un código que se pega en otro móvil. Cada ejercicio va
   por peso y repeticiones, por asaltos (boxeo, comba), por tiempo (planchas) o es cardio. Los
   asaltos tienen un reloj a pantalla completa que avisa y los marca solo. Mientras entrenas ves lo que
@@ -21,13 +22,12 @@ mi familia, así que cada persona crea sus rutinas y tiene sus propios datos.
 - **Nutrición.** Desayuno, comida, picoteo y cena, con sus calorías. Se añade buscando el alimento por su
   nombre (los comunes van dentro de la app; los de supermercado salen de OpenFoodFacts), con texto libre
   ("120 g de arroz"), código de barras, etiqueta o foto del plato, y se puede corregir después. El objetivo de
-  calorías y macros lo calcula la app con tus datos o lo pones tú, y puede subir los días de pierna.
-- **Coach.** Un chat que conoce lo que has comido y entrenado ese día.
+  calorías y macros lo calcula la app con tus datos o lo pones tú, y puede subir los días de pierna. «Ideas para
+  comer» propone platos típicos con las cantidades ajustadas a lo que te falta, o con lo que tengas en la nevera.
+- **Coach.** Un chat que conoce lo que has comido y entrenado ese día. Propone comidas y entrenos que se apuntan
+  o se empiezan desde el propio mensaje.
 - **Progreso.** Peso con línea de tendencia, cumplimiento de calorías, calendario de entrenos, series por
   músculo, minutos de boxeo y cardio, y 1RM estimado. Cada ejercicio tiene su historial.
-- **Varias personas.** En el mismo dispositivo, cada una con sus rutinas, entrenos, comidas y
-  objetivos. Se cambia con el botón redondo de arriba. No hay contraseñas.
-
 - **Engels, si quieres.** Puede avisar a un asistente tuyo cada vez que terminas un entreno. Viene apagado.
 
 Los ejercicios que no estén en el catálogo se crean desde el propio selector.
@@ -38,14 +38,14 @@ Abre la dirección de la app en Safari (iPhone) o Chrome (Android) y elige **Añ
 inicio**. Una vez instalada funciona sin internet.
 
 Como los datos viven en el navegador del móvil, si lo cambias o borras los datos del sitio los
-pierdes. Haz copia de vez en cuando en **Ajustes → Descargar copia**. Cada persona descarga la suya.
+pierdes. Haz copia de vez en cuando en **Ajustes → Descargar copia**.
 
 ### La IA es opcional
 
 Sin configurar nada, la app usa un modo local (el texto libre se interpreta con reglas y el coach
 responde con plantillas; para las fotos te deja escribir los valores a mano). Si quieres IA de verdad, crea una clave gratuita de Gemini en
 <https://aistudio.google.com/apikey> y pégala en **Ajustes → Inteligencia artificial**. La clave
-se guarda solo en tu navegador. También funciona con Groq y con Ollama en local.
+se guarda solo en tu navegador. También funciona con Claude (de pago, con clave propia), con Groq y con Ollama en local.
 
 ### Conectar con Engels
 

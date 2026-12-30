@@ -1,13 +1,11 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { CoachView } from './features/coach/CoachView';
 import { NutritionView } from './features/nutrition/NutritionView';
-import { Avatar, PeopleSheet } from './features/people/PeopleSheet';
 import { ProgressView } from './features/progress/ProgressView';
 import { SettingsView } from './features/settings/SettingsView';
 import { TodayView } from './features/today/TodayView';
 import { RestTimerDock } from './features/workout/RestTimerDock';
 import { WorkoutView } from './features/workout/WorkoutView';
-import { useAppData } from './state/AppData';
 import { useEngelsRetry } from './state/useEngels';
 import { IconBack, IconChart, IconDumbbell, IconFood, IconGear, IconHome, IconSpark } from './ui/icons';
 
@@ -36,9 +34,7 @@ function navigate(route: Route) {
 
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
-  const { person } = useAppData();
   useEngelsRetry();
-  const [choosing, setChoosing] = useState(false);
   const [lastTab, setLastTab] = useState<Tab>('today');
 
   useEffect(() => {
@@ -69,9 +65,6 @@ export function App() {
           <h1>{title}</h1>
         </div>
         <div className="tools">
-          <button className="icon-btn" aria-label={`Cambiar de persona. Ahora: ${person.name}`} onClick={() => setChoosing(true)}>
-            <Avatar person={person} />
-          </button>
           {!inSettings && (
             <button className="icon-btn" aria-label="Ajustes" onClick={() => navigate('settings')}>
               <IconGear />
@@ -90,7 +83,6 @@ export function App() {
       </main>
 
       <RestTimerDock />
-      {choosing && <PeopleSheet onClose={() => setChoosing(false)} />}
 
       <nav className="bottom-nav" aria-label="Secciones">
         {TABS.map(({ id, label, icon: Icon }) => (

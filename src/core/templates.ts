@@ -1,6 +1,29 @@
 import { CustomExerciseSchema, TemplateSchema } from './schemas';
 import type { Exercise, WorkoutTemplate } from './types';
 
+export const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+/** Días de la semana de una rutina, ordenados. Las antiguas solo podían tener uno. */
+export function daysOf(t: Pick<WorkoutTemplate, 'weekday' | 'weekdays'>): number[] {
+  const days = t.weekdays ?? (t.weekday === undefined ? [] : [t.weekday]);
+  return [...new Set(days)].sort((a, b) => a - b);
+}
+
+/** Los dos campos que se guardan. `weekday` se mantiene para quien reciba la rutina con una versión anterior. */
+export function dayFields(days: readonly number[]): Pick<WorkoutTemplate, 'weekday' | 'weekdays'> {
+  const sorted = daysOf({ weekdays: [...days] });
+  return sorted.length > 0 ? { weekday: sorted[0], weekdays: sorted } : { weekday: undefined, weekdays: undefined };
+}
+
+/** "Lunes", "Lun, mié y vie" o "Todos los días". */
+export function describeDays(days: readonly number[]): string {
+  if (days.length === 0) return '';
+  if (days.length === 7) return 'Todos los días';
+  if (days.length === 1) return DAY_NAMES[days[0]!]!;
+  const short = days.map((d, i) => (i === 0 ? DAY_NAMES[d]!.slice(0, 3) : DAY_NAMES[d]!.slice(0, 3).toLowerCase()));
+  return `${short.slice(0, -1).join(', ')} y ${short.at(-1)}`;
+}
+
 const PREFIX = 'FITAI1:';
 
 /** Devuelve una copia de la lista con el elemento `from` movido a la posición `to`. */
@@ -49,6 +72,7 @@ export function encodeTemplate(t: WorkoutTemplate, custom: readonly Exercise[] =
   const payload = {
     name: t.name,
     weekday: t.weekday,
+    weekdays: t.weekdays,
     exercises: t.exercises,
     ...(used.length > 0 && { custom: used }),
   };

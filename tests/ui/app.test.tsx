@@ -179,10 +179,12 @@ describe('ajustes', () => {
     expect((sheet.getByRole('button', { name: 'Usar este objetivo' }) as HTMLButtonElement).disabled).toBe(true);
     await user.click(sheet.getByRole('button', { name: 'Hombre' }));
     await user.type(sheet.getByLabelText('Edad'), '16');
+    await user.click(sheet.getByRole('button', { name: '5' }));
     await user.click(sheet.getByRole('button', { name: 'Perder grasa' }));
+    sheet.getByText(/Es una estimación/);
     sheet.getByText(/con menos de 18 años no te propone comer menos/);
     await user.click(sheet.getByRole('button', { name: 'Usar este objetivo' }));
-    await waitFor(async () => expect((await repo.getProfile()).body).toMatchObject({ sex: 'male', age: 16, pace: 'lose' }));
+    await waitFor(async () => expect((await repo.getProfile()).body).toMatchObject({ sex: 'male', age: 16, pace: 'lose', days: 5, activity: 'medium' }));
   });
 
   it('guardar la IA no borra la dirección del servidor propio', async () => {

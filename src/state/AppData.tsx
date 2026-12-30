@@ -32,7 +32,6 @@ interface AppDataValue {
   people: Person[];
   /** Cambia de persona: abre su base y vuelve a montar todas las pantallas. */
   switchPerson: (p: Person) => void;
-  addPerson: (name: string) => Promise<Person>;
   renamePerson: (id: string, name: string) => Promise<void>;
   removePerson: (id: string) => Promise<void>;
   profile: Profile;
@@ -113,7 +112,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     (text: string, kind: ToastKind = 'info', action?: ToastAction) => {
       const id = ++toastId.current;
       setToasts((t) => [...t.slice(-1), { id, text, kind, action }]);
-      window.setTimeout(() => dismiss(id), action ? 6000 : 3200);
+      window.setTimeout(() => dismiss(id), action ? 6000 : kind === 'error' ? 8000 : 3200);
     },
     [dismiss],
   );
@@ -147,11 +146,6 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       return store;
     };
     return {
-      addPerson: async (name: string) => {
-        const p = await need().add(name);
-        setPeople(await need().all());
-        return p;
-      },
       renamePerson: async (id: string, name: string) => {
         await need().rename(id, name);
         setPeople(await need().all());

@@ -10,7 +10,7 @@ indica los ficheros donde está la implementación.
 
 IronRook es una **PWA offline-first**: una web estática (HTML + JS + CSS) que el navegador instala
 como app. Los datos se guardan en **IndexedDB**, dentro del propio móvil, y solo se sale a Internet
-para cuatro cosas opcionales: la IA (Gemini, Groq u Ollama), OpenFoodFacts, PocketBase y Engels.
+para cuatro cosas opcionales: la IA (Gemini, Claude, Groq u Ollama), OpenFoodFacts, PocketBase y Engels.
 
 | Pieza | Elección | Motivo |
 |---|---|---|
@@ -60,8 +60,10 @@ ironrook/
     │   ├── habits.ts          semana, racha, rutina que toca y series por músculo
     │   ├── energy.ts          calculadora de calorías y macros (Mifflin-St Jeor)
     │   ├── meals.ts           momentos del día, alimentos recientes y buscador
+    │   ├── mealIdeas.ts       cuánto toca en cada comida, platos ajustados y qué hacer con lo de la nevera
+    │   ├── dayPlan.ts         entreno a medida: tiempo, molestias, lo que no apetece; y leerlo de texto libre
     │   ├── suggest.ts         ranking de comidas según los macros que faltan
-    │   ├── coach.ts           prompt de sistema del coach y respuestas locales
+    │   ├── coach.ts           prompt del coach, de qué va una pregunta, bloque de comidas y respuestas locales
     │   ├── foodText.ts        parser de texto libre ("120 g de arroz") sin IA
     │   ├── openFoodFacts.ts   traduce la respuesta de OpenFoodFacts a un alimento
     │   ├── csv.ts, exportCsv.ts   exportación CSV
@@ -75,11 +77,13 @@ ironrook/
     │   ├── people.ts          quién usa la app en este dispositivo y qué base tiene cada uno
     │   ├── catalog.ts         catálogo de ejercicios; los propios se registran al arrancar
     │   ├── foodDb.ts          alimentos base por 100 g (modo sin IA)
+    │   ├── dishes.ts          platos típicos
+    │   ├── starters.ts        rutinas típicas
     │   ├── defaults.ts        perfil inicial y comidas favoritas
     │   └── demo.ts            generador determinista de datos de ejemplo
     │
     ├── services/              ENTRADA/SALIDA CON EL EXTERIOR
-    │   ├── ai/                clientes Gemini, Groq (formato OpenAI) y Ollama
+    │   ├── ai/                clientes Gemini, Claude, Groq (formato OpenAI) y Ollama; `request.ts` pone límites y reintentos
     │   ├── nutritionAI.ts     prompts de visión/texto/etiqueta y plan B local
     │   ├── openFoodFacts.ts   petición a la API de OpenFoodFacts
     │   ├── barcode.ts         cámara → código (BarcodeDetector nativo o ZXing)
@@ -99,7 +103,7 @@ ironrook/
     │   ├── today/             portada: calorías, rutina que toca, semana y peso
     │   ├── workout/           rutinas, editor, ejercicios propios, sesión activa, descanso, reloj de asaltos,
     │   │                      resumen al terminar, corregir un entreno, historial de un ejercicio, calendario
-    │   ├── people/            elegir, añadir y quitar personas
+    │   ├── people/            cambiar entre personas o quitarlas, si una versión anterior guardó varias
     │   ├── nutrition/         momentos del día, buscador, favoritos, foto, código de barras, etiqueta, texto
     │   ├── coach/             chat y consultas rápidas
     │   ├── progress/          gráficas y récords
@@ -252,17 +256,24 @@ se encuentra sin red.
  allFavorites()     ─┘
           │
           ▼
- [system, …últimos 12 mensajes, user]  ──►  client.chat()  ──►  respuesta
+ [system, …últimos 12 mensajes, user]  ──►  client.chat()  ──►  splitReply()  ──►  texto + comidas
           │                                    │ error o sin clave
           │                                    ▼
           │                         coach local determinista:
-          │                         localDinnerAdvice / localProgress / localSwap
+          │                         explainMeals / localWorkout / localProgress / localSwap
           ▼
  repo.saveChatMessage()  ──►  IndexedDB · store "chat"
 ```
 
 El prompt se reconstruye en cada mensaje, así el modelo siempre razona con lo que falta en ese
 momento y no con lo que faltaba al empezar la conversación.
+
+- Si se pide un entreno, lo monta `planDay` y la IA solo lo explica: las molestias se respetan con una lista fija,
+  no según lo que se le ocurra al modelo.
+- Las comidas que propone la IA llegan en un bloque ```` ```comidas ```` con JSON. Se valida con zod y se enseña como botones;
+  si viene mal, se quita y queda el texto.
+- Un error no se guarda como mensaje. Sale una tarjeta con lo que ha pasado, «Reintentar» y «Responder sin IA».
+- La pregunta en curso vive fuera del componente: si se cambia de pestaña, la respuesta se guarda igual.
 
 ### 3.6 Reactividad sin librería de estado
 
@@ -490,7 +501,7 @@ el generador es idéntico en cada instalación y los tests pueden comprobarlo.
 
 ```
 reposo    = 10·kg + 6,25·cm − 5·años + 5 (hombre) o − 161 (mujer)        Mifflin-St Jeor
-gasto     = reposo · {1,2 | 1,375 | 1,55 | 1,725}                         según cuánto te mueves
+gasto     = reposo · {1,2 | 1,375 | 1,55 | 1,725}                         según los días de entreno: 0 | 1-3 | 4-5 | 6-7
 objetivo  = gasto · {0,82 perder | 1 mantener | 1,1 ganar}                redondeado a 50 kcal
 proteína  = {2 | 1,6 | 1,8} g/kg, como mucho el 35 % de las kcal
 grasa     = 0,9 g/kg, como mucho el 30 %          hidratos = lo que queda
@@ -502,7 +513,8 @@ propone comer menos de lo que gasta. Es una estimación, y los objetivos se pued
 ### 5.13 Racha y rutina que toca — `core/habits.ts`
 
 La racha son semanas seguidas (de lunes a domingo) con algún entreno; la semana en curso suma si ya has entrenado,
-pero no la rompe si aún no. «Hoy toca» es la rutina con ese día de la semana; si no hay, la que hace más que no
+pero no la rompe si aún no. «Hoy toca» es la rutina que tiene ese día entre los suyos (`weekdays`); si hay varias, la
+que hace más que no haces; si no hay, la que hace más que no
 haces de entre las que no tienen día.
 
 ---
@@ -516,6 +528,8 @@ haces de entre las que no tienen día.
      ▼                 ▼                 ▼                    ▼
  GeminiClient     OpenAICompat       OllamaClient          null
  x-goog-api-key   Bearer (Groq)      sin auth (LAN)        → modo simulación local
+ ClaudeClient
+ x-api-key
 ```
 
 Todos implementan la misma interfaz `AIClient { chat(), json() }`. Los prompts, la validación y el
@@ -526,6 +540,9 @@ líneas.
   `response_format: json_object`, Ollama con `format: "json"`. Aun así el texto pasa por
   `extractJson` + zod, porque un modelo puede devolver JSON válido con números como texto o con
   claves en español.
+- **Tiempo máximo y reintentos** (`ai/request.ts`): 25 s por intento y 60 s en total (Claude 60/90; Ollama 120). Si el
+  modelo está saturado (5xx) espera 1,5 s y repite una vez; luego prueba los modelos de reserva, que hoy solo tiene Gemini. Con la
+  clave mal, sin saldo o sin red no insiste. Cada fallo dice qué ha pasado y qué hacer.
 - **Sin "thinking"** en Gemini 2.5 Flash (`thinkingBudget: 0`): para estimar un plato no aporta y
   duplica la latencia.
 - **Modo simulación** (sin clave): el texto se desglosa con el parser local contra `data/foodDb.ts`
@@ -629,7 +646,7 @@ abrirse desde el propio servidor.
   series daría una imagen más fiel.
 - **Reloj de asaltos**: suena mientras la app está a la vista en la pestaña Entreno. Con la pantalla
   bloqueada o en otra pestaña el navegador no deja sonar; al volver, el reloj se pone al día.
-- **Personas**: no hay contraseña, y solo la primera puede sincronizar con PocketBase.
+- **Molestias**: la lista de ejercicios que se quitan (`dayPlan.ts`) es prudente y está hecha a mano. No es un consejo médico.
 - **Ejercicios propios**: se pueden crear, pero todavía no editar ni borrar desde la app.
 - **Estimación visual de raciones**: la IA acierta el tipo de alimento mucho mejor que los gramos,
   por eso existe la pantalla de revisión con deslizadores.

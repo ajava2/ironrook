@@ -66,6 +66,8 @@ export interface WorkoutTemplate {
   focus?: 'legs' | 'upper';
   /** Día habitual (0 = lunes … 6 = domingo). */
   weekday?: number;
+  /** Varios días a la semana. Manda sobre `weekday`, que queda como el primero para las versiones anteriores: ver `daysOf`. */
+  weekdays?: number[];
   /** Posición en la lista (menor = antes). */
   order?: number;
   updatedAt?: number;
@@ -175,6 +177,8 @@ export interface BodyInfo {
   sex: Sex;
   age: number;
   activity: Activity;
+  /** Días de entreno por semana (0-7). Sin él, el dato viene de la calculadora antigua, que preguntaba la actividad. */
+  days?: number;
   pace: GoalPace;
 }
 
@@ -191,9 +195,23 @@ export interface Profile {
   restSec: number;
 }
 
+/** Comida propuesta en el chat, lista para revisar y apuntar. */
+export interface MealIdea {
+  name: string;
+  items: MealItem[];
+}
+
+/** Entreno propuesto en el chat, listo para empezar. */
+export interface WorkoutIdea {
+  name: string;
+  exercises: TemplateExercise[];
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   createdAt: number;
+  meals?: MealIdea[];
+  workout?: WorkoutIdea;
 }

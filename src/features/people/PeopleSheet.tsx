@@ -3,11 +3,11 @@ import { MAIN_DEFAULT_NAME, MAIN_ID, NAME_MAX, type Person } from '../../data/pe
 import { useAppData } from '../../state/AppData';
 import { ActionSheet } from '../../ui/ActionSheet';
 import { useConfirm } from '../../ui/Confirm';
-import { IconCheck, IconEdit, IconMore, IconPlus, IconTrash, IconUser } from '../../ui/icons';
+import { IconCheck, IconEdit, IconMore, IconTrash, IconUser } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
 import './people.css';
 
-export function Avatar({ person }: { person: Person }) {
+function Avatar({ person }: { person: Person }) {
   const unnamed = person.id === MAIN_ID && person.name === MAIN_DEFAULT_NAME;
   return (
     <span className="avatar" aria-hidden="true">
@@ -16,28 +16,16 @@ export function Avatar({ person }: { person: Person }) {
   );
 }
 
+/** Solo para quien ya tenía a varias personas de una versión anterior: aquí se cambia entre ellas o se quitan. */
 export function PeopleSheet({ onClose }: { onClose: () => void }) {
-  const { people, person, switchPerson, addPerson, renamePerson, removePerson, toast } = useAppData();
+  const { people, person, switchPerson, renamePerson, removePerson, toast } = useAppData();
   const confirm = useConfirm();
-  const [form, setForm] = useState<{ kind: 'add' } | { kind: 'rename'; person: Person } | null>(null);
+  const [renaming, setRenaming] = useState<Person | null>(null);
   const [menu, setMenu] = useState<Person | null>(null);
 
   const choose = (p: Person) => {
     onClose();
     if (p.id !== person.id) switchPerson(p);
-  };
-
-  const submit = async (name: string) => {
-    if (form?.kind === 'rename') {
-      await renamePerson(form.person.id, name);
-      setForm(null);
-      return;
-    }
-    const added = await addPerson(name);
-    onClose();
-    switchPerson(added);
-    window.location.hash = 'settings';
-    toast(`Hola, ${added.name}. Aquí puedes poner tus objetivos.`, 'success');
   };
 
   const remove = async (p: Person) => {
@@ -78,9 +66,6 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
             </div>
           ))}
         </div>
-        <button className="btn btn-block" onClick={() => setForm({ kind: 'add' })}>
-          <IconPlus size={18} /> Añadir a alguien
-        </button>
         <p className="small muted">
           Cada persona tiene sus rutinas, entrenos, comidas y objetivos. No hay contraseña: cualquiera que use este dispositivo puede cambiar.
         </p>
@@ -91,18 +76,19 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
           title={menu.name}
           onClose={() => setMenu(null)}
           actions={[
-            { label: 'Cambiar el nombre', icon: IconEdit, run: () => setForm({ kind: 'rename', person: menu }) },
+            { label: 'Cambiar el nombre', icon: IconEdit, run: () => setRenaming(menu) },
             { label: 'Quitar de este dispositivo', icon: IconTrash, danger: true, disabled: menu.id === MAIN_ID, run: () => void remove(menu) },
           ]}
         />
       )}
-      {form && (
+      {renaming && (
         <NameSheet
-          title={form.kind === 'add' ? 'Añadir a alguien' : 'Cambiar el nombre'}
-          initial={form.kind === 'rename' && form.person.name !== MAIN_DEFAULT_NAME ? form.person.name : ''}
-          action={form.kind === 'add' ? 'Añadir' : 'Guardar'}
-          onSubmit={submit}
-          onClose={() => setForm(null)}
+          initial={renaming.name === MAIN_DEFAULT_NAME ? '' : renaming.name}
+          onSubmit={async (name) => {
+            await renamePerson(renaming.id, name);
+            setRenaming(null);
+          }}
+          onClose={() => setRenaming(null)}
         />
       )}
     </Sheet>
@@ -110,18 +96,16 @@ export function PeopleSheet({ onClose }: { onClose: () => void }) {
 }
 
 interface NameSheetProps {
-  title: string;
   initial: string;
-  action: string;
   onSubmit: (name: string) => Promise<void>;
   onClose: () => void;
 }
 
-function NameSheet({ title, initial, action, onSubmit, onClose }: NameSheetProps) {
+function NameSheet({ initial, onSubmit, onClose }: NameSheetProps) {
   const [name, setName] = useState(initial);
   const [error, setError] = useState<string>();
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title="Cambiar el nombre" onClose={onClose}>
       <form
         className="col"
         onSubmit={(e) => {
@@ -148,7 +132,7 @@ function NameSheet({ title, initial, action, onSubmit, onClose }: NameSheetProps
           </p>
         )}
         <button className="btn btn-primary btn-block" type="submit" disabled={!name.trim()}>
-          {action}
+          Guardar
         </button>
       </form>
     </Sheet>

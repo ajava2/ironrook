@@ -1,4 +1,5 @@
-import { AIError, postJson, type AIClient, type AIImage, type AIMessage } from './types';
+import { askModels, CLOUD_LIMITS } from './request';
+import { AIError, type AICallOptions, type AIClient, type AIImage, type AIMessage } from './types';
 
 interface ChatCompletion {
   choices?: { message?: { content?: string } }[];
@@ -14,18 +15,31 @@ export class OpenAICompatClient implements AIClient {
     private readonly visionModel: string,
   ) {}
 
-  private async complete(body: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
-    const data = (await postJson(`${this.baseUrl}/chat/completions`, body, { Authorization: `Bearer ${this.apiKey}` }, signal)) as ChatCompletion;
-    const text = data.choices?.[0]?.message?.content ?? '';
-    if (!text) throw new AIError(`${this.label} devolvió una respuesta vacía`);
-    return text;
+  private complete(model: string, body: Record<string, unknown>, opts?: AICallOptions): Promise<string> {
+    return askModels(
+      [model],
+      () => ({
+        service: this.label,
+        model,
+        url: `${this.baseUrl}/chat/completions`,
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        body: { model, ...body },
+      }),
+      (data) => {
+        const text = (data as ChatCompletion).choices?.[0]?.message?.content ?? '';
+        if (!text) throw new AIError(`${this.label} ha devuelto una respuesta vacía. Vuelve a probar.`, 'empty');
+        return text;
+      },
+      CLOUD_LIMITS,
+      opts,
+    );
   }
 
-  chat(messages: AIMessage[], signal?: AbortSignal): Promise<string> {
-    return this.complete({ model: this.model, messages, temperature: 0.6, max_tokens: 1200 }, signal);
+  chat(messages: AIMessage[], opts?: AICallOptions): Promise<string> {
+    return this.complete(this.model, { messages, temperature: 0.6, max_tokens: 4000 }, opts);
   }
 
-  json(system: string, prompt: string, image?: AIImage, signal?: AbortSignal): Promise<string> {
+  json(system: string, prompt: string, image?: AIImage, opts?: AICallOptions): Promise<string> {
     const userContent = image
       ? [
           { type: 'text', text: prompt },
@@ -33,8 +47,8 @@ export class OpenAICompatClient implements AIClient {
         ]
       : prompt;
     return this.complete(
+      image ? this.visionModel : this.model,
       {
-        model: image ? this.visionModel : this.model,
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: userContent },
@@ -42,7 +56,7 @@ export class OpenAICompatClient implements AIClient {
         temperature: 0.2,
         response_format: { type: 'json_object' },
       },
-      signal,
+      opts,
     );
   }
 }

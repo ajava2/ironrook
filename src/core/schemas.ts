@@ -108,6 +108,7 @@ export const ProfileSchema = z.object({
       sex: z.enum(['male', 'female']),
       age: z.number().int().min(14).max(100),
       activity: z.enum(['low', 'light', 'medium', 'high']),
+      days: z.number().int().min(0).max(7).optional(),
       pace: z.enum(['lose', 'keep', 'gain']),
     })
     .optional(),
@@ -160,6 +161,7 @@ export const TemplateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   focus: z.enum(['legs', 'upper']).optional(),
   weekday: z.number().int().min(0).max(6).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   order: z.number().optional(),
   updatedAt: z.number().optional(),
   exercises: z

@@ -5,6 +5,7 @@ import { setsToCSV } from '../../src/core/exportCsv';
 import { BackupSchema } from '../../src/core/schemas';
 import { createWorkout, prefillSets, templateFromWorkout } from '../../src/core/session';
 import { setLabels } from '../../src/core/sets';
+import { dayFields, daysOf, decodeTemplate, describeDays, encodeTemplate } from '../../src/core/templates';
 import type { Workout, WorkoutSet, WorkoutTemplate } from '../../src/core/types';
 import { personalRecords } from '../../src/core/volume';
 import { EXERCISE_MAP } from '../../src/data/catalog';
@@ -76,5 +77,22 @@ describe('templateFromWorkout', () => {
       { exerciseId: 'heavy_bag', sets: 1, repMin: 1, repMax: 1, workSec: 180, restSec: 60 },
     ]);
     expect(createWorkout(t, [src], '2026-12-24').exercises[0]!.sets).toHaveLength(2);
+  });
+});
+
+describe('rutinas de varios días', () => {
+  const both = (id: string): WorkoutTemplate => ({ ...tpl(id), ...dayFields([2, 0]) });
+  it('tocan cada uno de sus días y, si coinciden, primero la que hace más que no se hace', () => {
+    // 2026-12-28 es lunes y 2026-12-30, miércoles.
+    expect(nextTemplate([both('a')], [], '2026-12-28')?.id).toBe('a');
+    expect(nextTemplate([both('a')], [], '2026-12-29')).toBeUndefined();
+    expect(nextTemplate([both('a'), both('b')], [w('2026-12-28', undefined, 'a')], '2026-12-30')?.id).toBe('b');
+  });
+  it('se comparten con sus días y las antiguas siguen valiendo', () => {
+    const t = { ...both('a'), exercises: [{ exerciseId: 'back_squat', sets: 3, repMin: 5, repMax: 5, restSec: 90 }] };
+    const r = decodeTemplate(encodeTemplate(t), 'n', new Set(['back_squat']));
+    expect(r.ok && daysOf(r.template)).toEqual([0, 2]);
+    expect(daysOf(tpl('vieja', 3))).toEqual([3]);
+    expect(describeDays([0, 2, 4])).toBe('Lun, mié y vie');
   });
 });

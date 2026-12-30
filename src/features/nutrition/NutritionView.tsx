@@ -32,8 +32,10 @@ import { AddFoodSheet, type OtherWay } from './AddFoodSheet';
 import { DayCard } from './DayCard';
 import { FoodSheet } from './FoodSheet';
 import { MacroInline } from './MacroInline';
+import { MealIdeasSheet } from './MealIdeasSheet';
 import { MealSheet, NewFavoriteSheet, TextSheet } from './MealSheets';
 import { ReviewSheet, type ReviewDraft } from './ReviewSheet';
+import { useAddMeal } from './useAddMeal';
 import './nutrition.css';
 
 const SOURCE_ICON: Record<MealSource, ComponentType<{ size?: number }>> = {
@@ -56,7 +58,9 @@ type Overlay =
   | { kind: 'edit'; meal: MealEntry }
   | { kind: 'text'; slot: MealSlot }
   | { kind: 'needsAI'; slot: MealSlot }
+  | { kind: 'ideas' }
   | { kind: 'favorites' }
+  | { kind: 'editFavorite'; favorite: Favorite }
   | { kind: 'newFavorite' }
   | null;
 
@@ -78,6 +82,8 @@ export function NutritionView() {
   const [busy, setBusy] = useState<string>();
   const photoRef = useRef<HTMLInputElement>(null);
   const photoSlot = useRef<MealSlot>('lunch');
+  const { addMeal: add, saveFavorite } = useAddMeal();
+  const addMeal = (name: string, items: MealItem[], source: MealSource, slot: MealSlot, on: ISODate = date) => add(name, items, source, slot, on);
   const close = () => setOverlay(null);
   const slotNow = () => slotForTime(nowTime());
 
@@ -94,16 +100,6 @@ export function NutritionView() {
     toast(`${m.name} borrado`, 'info', { label: 'Deshacer', run: () => void repo.saveMeal(m).then(invalidate) });
   };
 
-  const addMeal = async (name: string, items: MealItem[], source: MealSource, slot: MealSlot, on: ISODate = date) => {
-    const meal: MealEntry = { id: uid('m'), date: on, time: nowTime(), slot, name, source, items, updatedAt: Date.now() };
-    await repo.saveMeal(meal);
-    invalidate();
-    toast(`${name} · ${fmtNum(sumMacros(items).kcal)} kcal`, 'success', {
-      label: 'Deshacer',
-      run: () => void repo.deleteMeal(meal.id).then(invalidate),
-    });
-  };
-
   const repeatDayBefore = async (slot: MealSlot, meals: MealEntry[]) => {
     const copies = meals.map(({ demo: _demo, ...m }) => ({ ...m, id: uid('m'), date, slot }));
     await Promise.all(copies.map((m) => repo.saveMeal(m)));
@@ -112,12 +108,6 @@ export function NutritionView() {
       label: 'Deshacer',
       run: () => void Promise.all(copies.map((m) => repo.deleteMeal(m.id))).then(invalidate),
     });
-  };
-
-  const saveFavorite = async (name: string, items: MealItem[], emoji = '⭐') => {
-    await repo.saveFavorite({ id: uid('fav'), name, emoji, items, updatedAt: Date.now() });
-    invalidate();
-    toast(`${name} está en tus favoritos`, 'success');
   };
 
   const openOther = (way: OtherWay, slot: MealSlot) => {
@@ -133,7 +123,7 @@ export function NutritionView() {
     setBusy('Mirando el plato…');
     try {
       const { image, previewUrl } = await fileToAIImage(file);
-      const result = await analyzeMealPhoto(client, image);
+      const result = await analyzeMealPhoto(client, image, { onRetry: setBusy });
       setOverlay({
         kind: 'review',
         title: 'Revisa el plato',
@@ -177,6 +167,19 @@ export function NutritionView() {
           <IconCamera />
         </button>
       </div>
+      <button className="card ideas-card" onClick={() => setOverlay({ kind: 'ideas' })}>
+        <span className="idea-emoji" aria-hidden="true">
+          🍽️
+        </span>
+        <span className="grow">
+          <span className="title">Ideas para comer</span>
+          <br />
+          <span className="small muted">Platos típicos con tus cantidades, o con lo que tengas en la nevera</span>
+        </span>
+        <span className="chevron">
+          <IconChevron size={20} />
+        </span>
+      </button>
       <input
         ref={photoRef}
         type="file"
@@ -386,7 +389,11 @@ export function NutritionView() {
             {(favorites ?? []).map((f) => (
               <div key={f.id} className="list-row">
                 <span aria-hidden="true">{f.emoji}</span>
-                <span className="title grow">{f.name}</span>
+                <button className="grow fav-edit" onClick={() => setOverlay({ kind: 'editFavorite', favorite: f })}>
+                  <span className="title">{f.name}</span>
+                  <br />
+                  <span className="small faint num">{fmtNum(sumMacros(f.items).kcal)} kcal · Tocar para cambiarlo</span>
+                </button>
                 <button
                   className="icon-btn"
                   aria-label={`Borrar ${f.name}`}
@@ -405,6 +412,27 @@ export function NutritionView() {
             ))}
           </div>
         </Sheet>
+      )}
+
+      {overlay?.kind === 'ideas' && <MealIdeasSheet date={date} dayLabel={dayLabel} slot={isToday ? undefined : 'lunch'} onClose={close} />}
+
+      {overlay?.kind === 'editFavorite' && (
+        <ReviewSheet
+          title="Cambiar favorito"
+          draft={{ name: overlay.favorite.name, items: overlay.favorite.items }}
+          slot={slotNow()}
+          confirmLabel="Guardar"
+          editing
+          noSlot
+          onClose={() => setOverlay({ kind: 'favorites' })}
+          onConfirm={async (name, items) => {
+            const before = overlay.favorite;
+            setOverlay({ kind: 'favorites' });
+            await repo.saveFavorite({ ...before, name, items, updatedAt: Date.now() });
+            invalidate();
+            toast('Favorito cambiado', 'success', { label: 'Deshacer', run: () => void repo.saveFavorite(before).then(invalidate) });
+          }}
+        />
       )}
 
       {overlay?.kind === 'newFavorite' && (

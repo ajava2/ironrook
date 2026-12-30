@@ -328,3 +328,44 @@ button.add-mark {
 .sheet .action-btn {
   background: var(--surface-2);
 }
+
+/* ---------- Ideas para comer ---------- */
+
+.ideas-card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  text-align: left;
+}
+
+.ideas-card .chevron {
+  color: var(--faint);
+}
+
+.idea-emoji {
+  flex: none;
+  width: 32px;
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.idea-missing {
+  color: var(--amber);
+}
+
+.fav-edit {
+  min-height: var(--tap);
+  text-align: left;
+}
+
+.extra-row {
+  display: grid;
+  grid-template-columns: 1fr 52px;
+  gap: var(--sp-2);
+}
+
+.extra-row .btn {
+  padding: 0;
+}
