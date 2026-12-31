@@ -10,6 +10,7 @@ import { EXERCISE_MAP } from '../../src/data/catalog';
 import { CreateExerciseSheet } from '../../src/features/workout/CreateExerciseSheet';
 import { TemplateEditor } from '../../src/features/workout/TemplateEditor';
 import { TimedCard } from '../../src/features/workout/TimedCard';
+import { PeopleStore } from '../../src/data/people';
 import { AppDataProvider } from '../../src/state/AppData';
 import { RestTimerProvider } from '../../src/state/RestTimer';
 
@@ -120,8 +121,11 @@ describe('reloj de asaltos', () => {
 });
 
 describe('varias personas', () => {
-  it('añadir a alguien abre una app vacía y volver recupera lo tuyo', async () => {
+  it('quien ya tenía a dos las sigue viendo en Ajustes, cada una con lo suyo', async () => {
     const user = userEvent.setup();
+    const store = await PeopleStore.open();
+    await store.add('Marta');
+    store.close();
     render(
       <AppDataProvider>
         <RestTimerProvider>
@@ -129,6 +133,7 @@ describe('varias personas', () => {
         </RestTimerProvider>
       </AppDataProvider>,
     );
+    act(() => void (window.location.hash = 'workout'));
     await user.click(await screen.findByRole('button', { name: /Crear rutina/ }));
     await user.type(screen.getByLabelText('Nombre'), 'La mía');
     await user.click(screen.getByRole('button', { name: /Añadir ejercicio/ }));
@@ -136,10 +141,11 @@ describe('varias personas', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar rutina' }));
     await screen.findByText('La mía');
 
-    await user.click(screen.getByRole('button', { name: /Cambiar de persona/ }));
-    await user.click(screen.getByRole('button', { name: /Añadir a alguien/ }));
-    await user.type(screen.getByLabelText('Nombre'), 'Marta');
-    await user.click(screen.getByRole('button', { name: 'Añadir' }));
+    act(() => void (window.location.hash = 'settings'));
+    await user.click(await screen.findByRole('button', { name: 'Cambiar o quitar' }));
+    // Una persona por móvil: ya no se puede añadir a nadie.
+    expect(screen.queryByRole('button', { name: /Añadir a alguien/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Marta' }));
     await screen.findByText('Objetivos de Marta');
     // Sincronizar mezclaría a las dos: solo lo ve la primera persona.
     expect(screen.queryByText('Sincronizar con tu servidor')).toBeNull();
@@ -147,8 +153,10 @@ describe('varias personas', () => {
     await screen.findByText('Crea tu primera rutina');
     expect(screen.queryByText('La mía')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: /Cambiar de persona. Ahora: Marta/ }));
+    act(() => void (window.location.hash = 'settings'));
+    await user.click(await screen.findByRole('button', { name: 'Cambiar o quitar' }));
     await user.click(screen.getByRole('button', { name: 'Yo' }));
+    act(() => void (window.location.hash = 'workout'));
     await screen.findByText('La mía');
     await waitFor(() => expect(localStorage.getItem('fit.person')).toBe('main'));
   });

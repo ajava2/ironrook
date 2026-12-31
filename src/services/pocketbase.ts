@@ -11,6 +11,15 @@ const COLLECTION = 'fit_records';
 const STORES: SyncedStore[] = ['workouts', 'meals', 'weights', 'foods', 'favorites'];
 const TOKEN_KEY = 'fit.pbToken';
 
+/** Un servidor casero apagado no contesta nunca: sin límite, «Sincronizar» se quedaría girando. */
+async function request(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new Error('Tu servidor no contesta. Comprueba que está encendido y que la dirección es correcta.');
+  }
+}
+
 interface RemoteRecord {
   id: string;
   store: SyncedStore;
@@ -32,7 +41,7 @@ export function getPbToken(): string {
 }
 
 export async function pbLogin(baseUrl: string, email: string, password: string): Promise<void> {
-  const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/collections/users/auth-with-password`, {
+  const res = await request(`${baseUrl.replace(/\/$/, '')}/api/collections/users/auth-with-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ identity: email, password }),
@@ -65,8 +74,8 @@ export async function syncWithPocketBase(baseUrl: string, repo: Repository): Pro
       const key = keyOf(store, item);
       const id = pbRecordId(store, key);
       const body = JSON.stringify({ store, key, payload: item, updatedAt: item.updatedAt });
-      let res = await fetch(`${base}/${id}`, { method: 'PATCH', headers, body });
-      if (res.status === 404) res = await fetch(base, { method: 'POST', headers, body: JSON.stringify({ id, store, key, payload: item, updatedAt: item.updatedAt }) });
+      let res = await request(`${base}/${id}`, { method: 'PATCH', headers, body });
+      if (res.status === 404) res = await request(base, { method: 'POST', headers, body: JSON.stringify({ id, store, key, payload: item, updatedAt: item.updatedAt }) });
       if (!res.ok) throw new Error(`Error subiendo ${store}/${key}: HTTP ${res.status}`);
       pushed++;
     }
@@ -75,7 +84,7 @@ export async function syncWithPocketBase(baseUrl: string, repo: Repository): Pro
   const remote: RemoteRecord[] = [];
   for (let page = 1; ; page++) {
     const filter = encodeURIComponent(`updatedAt > ${lastSync}`);
-    const res = await fetch(`${base}?filter=${filter}&perPage=200&page=${page}`, { headers });
+    const res = await request(`${base}?filter=${filter}&perPage=200&page=${page}`, { headers });
     if (!res.ok) throw new Error(`Error descargando cambios: HTTP ${res.status}`);
     const data = (await res.json()) as { items: RemoteRecord[]; totalPages: number };
     remote.push(...data.items);

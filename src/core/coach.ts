@@ -1,12 +1,18 @@
+import { z } from 'zod';
 import { addDays, formatWeekday } from './dates';
-import { fmtNum, fmtSigned } from './format';
+import { planMinutes, SORE_NOTE, type DayPlan, type DayRequest } from './dayPlan';
+import { ADULT_AGE, PACE } from './energy';
+import { fmtNum, fmtSigned, searchKey } from './format';
+import { mealTarget } from './mealIdeas';
+import { SLOT_LABEL, slotOf } from './meals';
 import { sumMacros } from './macros';
-import { estimate1RM } from './oneRepMax';
+import { completedSets, estimate1RM } from './oneRepMax';
 import { rankByRemaining } from './suggest';
 import type { DailyTargets } from './targets';
-import { describeTimed, kindOf } from './sets';
+import { MealItemSchema } from './schemas';
+import { describeTarget, describeTimed, kindOf } from './sets';
 import { emaTrend, weeklyRate, type DatedValue } from './trend';
-import type { BodyWeight, Exercise, Favorite, ISODate, Macros, MealEntry, Profile, Workout } from './types';
+import type { BodyWeight, Exercise, Favorite, ISODate, Macros, MealEntry, MealIdea, MealSlot, Profile, Workout } from './types';
 import { e1rmHistory, mostTrained, workoutVolume, type Catalog } from './volume';
 
 export interface CoachSnapshot {
@@ -17,6 +23,8 @@ export interface CoachSnapshot {
   recentWorkouts: Workout[];
   weights: BodyWeight[];
   favorites: Favorite[];
+  /** La comida que toca ahora: se le dice cuánto le corresponde. */
+  slot?: MealSlot;
 }
 
 const fmt = (m: Macros) => `${Math.round(m.kcal)} kcal · P ${Math.round(m.protein)} g · C ${Math.round(m.carbs)} g · G ${Math.round(m.fat)} g`;
@@ -27,7 +35,7 @@ function bestSetLine(w: Workout, catalog: Catalog): string {
     .map((ex) => {
       const timed = ex.sets.filter((s) => s.done && (s.seconds || s.distanceKm));
       if (timed.length > 0) return `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${describeTimed(timed)}`;
-      const best = ex.sets.filter((s) => s.done).sort((a, b) => estimate1RM(b) - estimate1RM(a))[0];
+      const best = completedSets(ex.sets).sort((a, b) => estimate1RM(b) - estimate1RM(a))[0];
       return best ? `${catalog.get(ex.exerciseId)?.name ?? ex.exerciseId} ${best.weight}×${best.reps}` : null;
     })
     .filter(Boolean)
@@ -49,16 +57,34 @@ export function weightTrendSummary(weights: readonly BodyWeight[]): { trend?: nu
 export function buildCoachSystemPrompt(s: CoachSnapshot, catalog: Catalog): string {
   const { profile, day } = s;
   const lines: string[] = [];
+  const { body } = profile;
   lines.push(
-    `Eres el coach personal de entrenamiento y nutrición de una persona de ${profile.heightCm} cm y ${profile.weightKg} kg. Lo que busca, en sus palabras: ${profile.goal}.`,
-    'Responde en español, directo y concreto, sin relleno, en menos de 180 palabras salvo que te pidan detalle. Usa los números del contexto.',
-    'No des por hecho lesiones, gustos ni experiencia: si importan para la respuesta y no están aquí, pregunta. Ante dolor o lesión, recomienda consultar con un profesional.',
+    `Eres el coach de entrenamiento y nutrición de una persona de ${profile.heightCm} cm y ${profile.weightKg} kg${body ? `, ${body.age} años, ${body.sex === 'female' ? 'mujer' : 'hombre'}` : ''}. Lo que busca, en sus palabras: ${profile.goal}.`,
+    ...(body ? [`Objetivo elegido: ${PACE[body.pace].label.toLowerCase()}${body.days === undefined ? '' : `, entrenando ${body.days} días por semana`}.`] : []),
+    '',
+    '## Cómo respondes',
+    'En español, como en una conversación normal: cercano, claro y sin prisa. Primero la respuesta y después el porqué, en palabras sencillas, para que la persona aprenda. Unas 250 palabras como mucho, salvo que pida más.',
+    'Usa los números de abajo. Si te falta un dato que cambia la respuesta, da ya una propuesta y pregunta una sola cosa al final.',
+    'No des por hecho lesiones, gustos ni experiencia. Ante dolor o lesión, propón solo lo que no cargue la zona y recomienda consultar con un profesional.',
+    ...(body && body.age < ADULT_AGE ? ['Es menor de edad: nunca le propongas comer menos de lo que gasta ni perder peso. Si lo pide, que lo hable con su médico.'] : []),
+    '',
+    '## Cuando pregunte qué comer',
+    'Da 2 o 3 opciones concretas y distintas, con los gramos de cada ingrediente ajustados a lo que toca en esa comida, y cómo se hace cada una en una frase. Si dice lo que tiene en la nevera, usa solo eso y cosas de cualquier despensa (aceite, sal, especias, ajo, limón), y avisa si falta algo.',
+    'Termina ese mensaje con un bloque que la app convierte en botones para apuntarlo. Una entrada por opción, macros del total de esos gramos y nada después:',
+    '```comidas',
+    '[{"name":"Tortilla con pan","items":[{"name":"Huevo","grams":120,"kcal":172,"protein":15,"carbs":1,"fat":12}]}]',
+    '```',
+    'No menciones el bloque y no lo pongas si no propones comida.',
     '',
     `## Hoy (${formatWeekday(s.date)})`,
     `Objetivo: ${fmt(day.targets)}${day.legDay ? ` (incluye +${day.bonusKcal} kcal en carbos por día de pierna pesada, ${day.lowerBodySets} series)` : ''}`,
     `Consumido: ${fmt(day.consumed)}`,
     `Falta: ${fmt(day.remaining)}`,
   );
+  if (s.slot) {
+    const target = mealTarget(day.remaining, s.slot, s.mealsToday.map(slotOf), day.targets);
+    lines.push(`Para ${SLOT_LABEL[s.slot].toLowerCase()} (lo próximo) le corresponden unas: ${fmt(target)}`);
+  }
   if (s.mealsToday.length) {
     lines.push('Comidas de hoy:');
     for (const m of s.mealsToday) lines.push(`- ${m.time} ${m.name}: ${fmt(sumMacros(m.items))}`);
@@ -85,6 +111,63 @@ export function buildCoachSystemPrompt(s: CoachSnapshot, catalog: Catalog): stri
     for (const f of s.favorites) lines.push(`- ${f.name}: ${fmt(sumMacros(f.items))}`);
   }
   return lines.join('\n');
+}
+
+/* ---------- Entender lo que se pide y lo que contesta la IA ---------- */
+
+export type CoachTopic = 'meal' | 'workout' | 'progress' | 'free';
+
+const MEAL = /\bnevera\b|\bdespensa\b|\breceta|\bque (?:puedo |podria |me )?(?:como|comer|ceno|cenar|cocino|cocinar|desayuno|desayunar|meriendo|merendar|preparo|hago de (?:comer|cenar))\b|\bideas? (?:para|de) (?:comer|comida|cena|cenar|desayun|meri)|\btengo hambre\b/;
+const WORKOUT =
+  /\bque (?:puedo |podria )?(?:entreno|entrenar)\b|\bentreno de hoy\b|\b(?:monta|hazme|dame|prepara)\w* (?:un|el) entren|\b(?:me |tengo )?(?:molest|duel|dolor)\w*.*\b(?:entren|hoy|gimnasio)|\bno me apetece (?:hacer |entrenar )?(?:pierna|pecho|espalda|hombro|brazo|abdomen)|\btengo (?:solo |esta |unos |una |media |un )*(?:\d+ ?(?:min|h)|hora|rato).*\b(?:entren|libre|gimnasio)|\btengo (?:una )?molestias?\b/;
+const PROGRESS = /\bprogres|\bcomo voy\b|\bhe mejorado\b/;
+
+/** De qué va la pregunta. Sirve para contestar sin IA y para darle a la IA los números ya hechos. */
+export function topicOf(text: string): CoachTopic {
+  const t = searchKey(text);
+  if (WORKOUT.test(t)) return 'workout';
+  if (MEAL.test(t)) return 'meal';
+  return PROGRESS.test(t) ? 'progress' : 'free';
+}
+
+/** Comida de la que se habla, si se nombra. */
+export function slotInText(text: string): MealSlot | undefined {
+  const t = searchKey(text);
+  if (/\bcen(?:a|o|ar)\b/.test(t)) return 'dinner';
+  if (/\bdesayun/.test(t)) return 'breakfast';
+  if (/\bmerend|\bmeriend|\bpicoteo\b|\bpicar\b|\bsnack\b/.test(t)) return 'snack';
+  return /\balmuerzo\b|\bpara comer\b|\bmediodia\b/.test(t) ? 'lunch' : undefined;
+}
+
+const IdeasSchema = z.array(z.object({ name: z.string().trim().min(1).max(80), items: z.array(MealItemSchema).min(1).max(20) })).max(6);
+const MEAL_BLOCK = /```\s*(?:comidas?|json)\b([\s\S]*?)(?:```|$)/gi;
+
+/** Separa lo que se lee de las comidas que van en el bloque. Un bloque mal hecho se quita sin más: el texto sigue valiendo. */
+export function splitReply(reply: string): { text: string; meals?: MealIdea[] } {
+  const meals: MealIdea[] = [];
+  const text = reply
+    .replace(MEAL_BLOCK, (_all, json: string) => {
+      try {
+        meals.push(...IdeasSchema.parse(JSON.parse(json)));
+      } catch {
+        /* sin botones, pero con respuesta */
+      }
+      return '';
+    })
+    .trim();
+  return { text: text || (meals.length > 0 ? 'Aquí tienes unas ideas:' : reply.trim()), ...(meals.length > 0 && { meals: meals.slice(0, 6) }) };
+}
+
+/** Lo que se le cuenta a la IA del entreno que ya ha montado la app, para que lo explique en vez de inventar otro. */
+export function workoutBrief(plan: DayPlan, catalog: Catalog): string {
+  if (plan.exercises.length === 0) return `## Entreno de hoy\nLa app no encuentra un entreno que merezca la pena: ${plan.why}`;
+  const list = plan.exercises.map((e) => `${catalog.get(e.exerciseId)?.name ?? e.exerciseId} ${describeTarget(e)}`).join('; ');
+  return [
+    '## Entreno que propone la app para lo que acaba de pedir',
+    `${plan.name}: ${list}.`,
+    plan.why,
+    'Debajo de tu respuesta sale esta lista con un botón para empezar. No propongas otra distinta: explica por qué encaja con lo que pide y en qué fijarse.',
+  ].join('\n');
 }
 
 /* ---------- Coach local (sin IA): respuestas deterministas para las consultas rápidas ---------- */
@@ -181,4 +264,13 @@ export function localSwap(exerciseId: string, catalog: Catalog): string {
       ? 'Trabajan el mismo músculo principal. Empieza con menos peso del que crees y las mismas repeticiones.'
       : 'Puedes mantener la misma duración y el mismo descanso.',
   ].join('\n');
+}
+
+/** Presenta el entreno del día con sus motivos. La lista de ejercicios la pinta la pantalla. */
+export function localWorkout(plan: DayPlan, request: DayRequest): string {
+  const lines = [plan.exercises.length > 0 ? `Te propongo **${plan.exercises.length} ejercicios** en unos ${Math.max(plan.minutes, planMinutes(plan.exercises))} minutos.` : '', plan.why];
+  if (plan.exercises.length > 0) lines.push('Las dos últimas repeticiones de cada serie tienen que costar, pero sin perder la técnica. Si algo te molesta al hacerlo, cámbialo.');
+  if (request.sore.length > 0) lines.push(SORE_NOTE);
+  if (plan.exercises.length > 0) lines.push('¿Te cuadra? Si tienes menos tiempo, otra molestia o entrenas en casa, dímelo y lo cambio.');
+  return lines.filter(Boolean).join('\n\n');
 }

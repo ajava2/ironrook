@@ -48,6 +48,7 @@ function TimedCardImpl({ previous, onMenu, ...body }: TimedCardProps) {
           <IconMore />
         </button>
       </header>
+      {exercise.note && <p className="exercise-note">{exercise.note}</p>}
       {kind === 'cardio' ? <CardioBody {...body} /> : <RoundsBody {...body} />}
     </section>
   );

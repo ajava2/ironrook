@@ -66,13 +66,19 @@ export interface WorkoutTemplate {
   focus?: 'legs' | 'upper';
   /** Día habitual (0 = lunes … 6 = domingo). */
   weekday?: number;
+  /** Varios días a la semana. Manda sobre `weekday`, que queda como el primero para las versiones anteriores: ver `daysOf`. */
+  weekdays?: number[];
   /** Posición en la lista (menor = antes). */
   order?: number;
   updatedAt?: number;
   exercises: TemplateExercise[];
 }
 
+/** Sin tipo = serie normal. Las de calentamiento no cuentan para récords, volumen ni 1RM. */
+export type SetType = 'warmup' | 'failure' | 'drop';
+
 export interface WorkoutSet {
+  type?: SetType;
   weight: number;
   reps: number;
   done: boolean;
@@ -94,6 +100,8 @@ export interface WorkoutExercise {
   exerciseId: string;
   restSec: number;
   sets: WorkoutSet[];
+  /** Nota de la rutina, para tenerla delante al entrenar. */
+  note?: string;
   /** Solo mientras corre; no pasa al historial. */
   timer?: ExerciseTimer;
 }
@@ -107,6 +115,8 @@ export interface Workout {
   startedAt: number;
   finishedAt?: number;
   exercises: WorkoutExercise[];
+  /** Comentario libre al terminar. */
+  note?: string;
   updatedAt: number;
   demo?: boolean;
 }
@@ -126,12 +136,16 @@ export interface MealItem extends Macros {
   grams: number;
 }
 
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snack';
+
 export type MealSource = 'quick' | 'photo' | 'barcode' | 'label' | 'text' | 'manual';
 
 export interface MealEntry {
   id: string;
   date: ISODate;
   time: string; // HH:MM
+  /** Sin momento (comidas antiguas) se deduce de la hora: ver `slotOf`. */
+  slot?: MealSlot;
   name: string;
   source: MealSource;
   items: MealItem[];
@@ -154,7 +168,22 @@ export interface BodyWeight {
   demo?: boolean;
 }
 
+export type Sex = 'male' | 'female';
+export type Activity = 'low' | 'light' | 'medium' | 'high';
+export type GoalPace = 'lose' | 'keep' | 'gain';
+
+/** Respuestas de la calculadora de objetivos, para no preguntarlas cada vez. */
+export interface BodyInfo {
+  sex: Sex;
+  age: number;
+  activity: Activity;
+  /** Días de entreno por semana (0-7). Sin él, el dato viene de la calculadora antigua, que preguntaba la actividad. */
+  days?: number;
+  pace: GoalPace;
+}
+
 export interface Profile {
+  body?: BodyInfo;
   heightCm: number;
   weightKg: number;
   goal: string;
@@ -166,9 +195,23 @@ export interface Profile {
   restSec: number;
 }
 
+/** Comida propuesta en el chat, lista para revisar y apuntar. */
+export interface MealIdea {
+  name: string;
+  items: MealItem[];
+}
+
+/** Entreno propuesto en el chat, listo para empezar. */
+export interface WorkoutIdea {
+  name: string;
+  exercises: TemplateExercise[];
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   createdAt: number;
+  meals?: MealIdea[];
+  workout?: WorkoutIdea;
 }

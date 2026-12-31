@@ -1,7 +1,8 @@
 import { memo, useState } from 'react';
 import { fmtNum } from '../../core/format';
 import { isSetPR, type ExerciseHistory } from '../../core/oneRepMax';
-import type { Exercise, WorkoutExercise, WorkoutSet } from '../../core/types';
+import { SET_TYPES, setLabels } from '../../core/sets';
+import type { Exercise, SetType, WorkoutExercise, WorkoutSet } from '../../core/types';
 import { DecimalInput } from '../../ui/DecimalInput';
 import { IconCheck, IconMore, IconPlus, IconTrash, IconTrophy } from '../../ui/icons';
 
@@ -18,6 +19,16 @@ export interface ExerciseCardProps {
   onAddSet: (exIdx: number) => void;
   onRemoveSet: (exIdx: number, setIdx: number) => void;
   onMenu: (exIdx: number) => void;
+  onInfo: (exerciseId: string) => void;
+}
+
+/** Las de calentamiento se comparan con las de calentamiento, y las de trabajo con las de trabajo. */
+function matchPrevious(sets: readonly WorkoutSet[], previous: readonly WorkoutSet[]): (WorkoutSet | undefined)[] {
+  const warm = previous.filter((s) => s.type === 'warmup');
+  const work = previous.filter((s) => s.type !== 'warmup');
+  let nWarm = 0;
+  let nWork = 0;
+  return sets.map((s) => (s.type === 'warmup' ? warm[nWarm++] : (work[nWork++] ?? work.at(-1))));
 }
 
 function ExerciseCardImpl({
@@ -31,17 +42,22 @@ function ExerciseCardImpl({
   onAddSet,
   onRemoveSet,
   onMenu,
+  onInfo,
 }: ExerciseCardProps) {
   // La serie en curso (la primera sin hacer) se abre sola; tocar un número abre otra.
   const [opened, setOpened] = useState<number | null>(null);
   const current = opened ?? exercise.sets.findIndex((s) => !s.done);
   const step = meta?.increment ?? DEFAULT_STEP;
+  const labels = setLabels(exercise.sets);
+  const matched = matchPrevious(exercise.sets, previous);
 
   return (
     <section className="card exercise-card">
       <header>
         <div>
-          <div className="title">{meta?.name ?? exercise.exerciseId}</div>
+          <button className="title link-title" onClick={() => onInfo(exercise.exerciseId)}>
+            {meta?.name ?? exercise.exerciseId}
+          </button>
           <div className="small faint">
             {record ? `Tu mejor marca: ${fmtNum(record.bestWeight)} kg` : 'Primera vez: hoy marcas tu referencia'}
           </div>
@@ -50,6 +66,8 @@ function ExerciseCardImpl({
           <IconMore />
         </button>
       </header>
+
+      {exercise.note && <p className="exercise-note">{exercise.note}</p>}
 
       <div className="set-cols" aria-hidden="true">
         <span>Serie</span>
@@ -60,7 +78,7 @@ function ExerciseCardImpl({
       </div>
       <ol className="set-table">
         {exercise.sets.map((set, i) => {
-          const prev = previous[i] ?? previous.at(-1);
+          const prev = matched[i];
           const pr = isSetPR(set, record);
           const isCurrent = i === current;
           return (
@@ -68,11 +86,11 @@ function ExerciseCardImpl({
               <div className="set-line">
                 <button
                   className={`set-idx${pr ? ' record' : ''}`}
-                  aria-label={`Serie ${i + 1}${pr ? ', récord' : ''}`}
+                  aria-label={`Serie ${i + 1}${set.type ? `, ${SET_TYPES[set.type].label.toLowerCase()}` : ''}${pr ? ', récord' : ''}`}
                   aria-expanded={isCurrent}
                   onClick={() => setOpened(opened === i ? null : i)}
                 >
-                  {pr ? <IconTrophy size={20} /> : i + 1}
+                  {pr ? <IconTrophy size={20} /> : labels[i]}
                 </button>
                 <button
                   className="set-prev"
@@ -107,6 +125,15 @@ function ExerciseCardImpl({
                   <IconCheck size={20} />
                 </button>
               </div>
+              {isCurrent && (
+                <div className="set-types" role="group" aria-label={`Tipo de la serie ${i + 1}`}>
+                  {(Object.keys(SET_TYPES) as SetType[]).map((t) => (
+                    <button key={t} aria-pressed={set.type === t} onClick={() => onUpdateSet(index, i, { type: set.type === t ? undefined : t })}>
+                      {SET_TYPES[t].label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {isCurrent && (
                 <div className="set-tools">
                   <button onClick={() => onUpdateSet(index, i, { weight: Math.max(0, set.weight - step) })}>−{fmtNum(step)} kg</button>

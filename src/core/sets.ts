@@ -1,5 +1,5 @@
 import { fmtClock, fmtNum } from './format';
-import type { Exercise, ExerciseKind, TemplateExercise, WorkoutExercise, WorkoutSet } from './types';
+import type { Exercise, ExerciseKind, SetType, TemplateExercise, WorkoutExercise, WorkoutSet } from './types';
 
 export const KIND_LABEL: Record<ExerciseKind, string> = {
   strength: 'Pesas',
@@ -7,6 +7,22 @@ export const KIND_LABEL: Record<ExerciseKind, string> = {
   time: 'Tiempo',
   cardio: 'Cardio',
 };
+
+/** Letra que sale en lugar del número de serie. */
+export const SET_TYPES: Record<SetType, { letter: string; label: string }> = {
+  warmup: { letter: 'C', label: 'Calentar' },
+  failure: { letter: 'F', label: 'Al fallo' },
+  drop: { letter: 'D', label: 'Dropset' },
+};
+
+/** Lo que se lee en cada fila: 1, 2, 3… sin contar las de calentamiento, o la letra de su tipo. */
+export function setLabels(sets: readonly WorkoutSet[]): string[] {
+  let n = 0;
+  return sets.map((s) => {
+    if (s.type !== 'warmup') n++;
+    return s.type ? SET_TYPES[s.type].letter : String(n);
+  });
+}
 
 /** Clase de un ejercicio. Si ya no está en el catálogo, se deduce de lo apuntado. */
 export function kindOf(meta: Pick<Exercise, 'kind'> | undefined, sets: readonly WorkoutSet[] = []): ExerciseKind {

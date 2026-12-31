@@ -55,6 +55,22 @@ export const EXERCISES: Exercise[] = [
   { id: 'dips', name: 'Fondos en paralelas', primary: 'chest', secondary: ['arms'], equipment: 'bodyweight', increment: 2.5 },
   { id: 'crunch', name: 'Abdominales', primary: 'core', equipment: 'bodyweight', increment: 2.5 },
   { id: 'hanging_leg_raise', name: 'Elevaciones de piernas colgado', primary: 'core', equipment: 'bodyweight', increment: 2.5 },
+  // Con mancuernas, polea o el propio peso, para poder entrenar en cualquier sitio
+  { id: 'incline_db_press', name: 'Press inclinado con mancuernas', primary: 'chest', secondary: ['shoulders', 'arms'], equipment: 'dumbbell', increment: 2 },
+  { id: 'cable_row', name: 'Remo sentado en polea', tags: 'gironda', primary: 'back', secondary: ['rear_delts', 'arms'], equipment: 'cable', shoulderFriendly: true, increment: 5 },
+  { id: 'db_shoulder_press', name: 'Press de hombro con mancuernas', primary: 'shoulders', secondary: ['arms'], equipment: 'dumbbell', increment: 2 },
+  { id: 'reverse_fly', name: 'Pájaros con mancuernas', primary: 'rear_delts', equipment: 'dumbbell', increment: 1 },
+  { id: 'db_curl', name: 'Curl de bíceps con mancuernas', primary: 'arms', equipment: 'dumbbell', shoulderFriendly: true, increment: 1 },
+  { id: 'french_press', name: 'Press francés', primary: 'arms', equipment: 'barbell', increment: 2.5 },
+  { id: 'db_rdl', name: 'Peso muerto rumano con mancuernas', primary: 'hamstrings', secondary: ['glutes'], equipment: 'dumbbell', increment: 2 },
+  { id: 'step_up', name: 'Subidas al cajón', primary: 'quads', secondary: ['glutes'], equipment: 'dumbbell', increment: 2 },
+  { id: 'bodyweight_squat', name: 'Sentadilla sin peso', primary: 'quads', secondary: ['glutes'], equipment: 'bodyweight', increment: 2.5 },
+  { id: 'glute_bridge', name: 'Puente de glúteo', primary: 'glutes', secondary: ['hamstrings'], equipment: 'bodyweight', increment: 2.5 },
+  { id: 'bodyweight_calf_raise', name: 'Elevación de talones', tags: 'gemelo', primary: 'calves', equipment: 'bodyweight', shoulderFriendly: true, increment: 2.5 },
+  { id: 'bench_dip', name: 'Fondos en banco', tags: 'triceps', primary: 'arms', equipment: 'bodyweight', increment: 2.5 },
+  { id: 'superman', name: 'Superman', tags: 'lumbar', primary: 'back', equipment: 'bodyweight', increment: 2.5 },
+  { id: 'burpees', name: 'Burpees', kind: 'rounds', primary: 'full_body', equipment: 'bodyweight', increment: 1 },
+  { id: 'mountain_climber', name: 'Escaladores', kind: 'time', primary: 'core', equipment: 'bodyweight', increment: 1 },
 
   // Boxeo y otros trabajos por asaltos
   { id: 'heavy_bag', name: 'Saco de boxeo', tags: 'boxeo golpeo', kind: 'rounds', primary: 'full_body', equipment: 'other', increment: 1 },

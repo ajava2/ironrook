@@ -3,7 +3,7 @@ import { formatRelative, weekdayIndex } from '../../core/dates';
 import { plural } from '../../core/format';
 import { uid } from '../../core/id';
 import { describeTarget } from '../../core/sets';
-import { decodeTemplate, duplicateTemplate, encodeTemplate, moveItem } from '../../core/templates';
+import { daysOf, decodeTemplate, describeDays, duplicateTemplate, encodeTemplate, moveItem } from '../../core/templates';
 import type { Exercise, Workout, WorkoutTemplate } from '../../core/types';
 import { exerciseName, EXERCISE_MAP, EXERCISES, registerExercises } from '../../data/catalog';
 import { useAppData } from '../../state/AppData';
@@ -13,10 +13,9 @@ import { useConfirm } from '../../ui/Confirm';
 import { IconCopy, IconDown, IconDumbbell, IconEdit, IconMore, IconPlus, IconShare, IconTrash, IconUp } from '../../ui/icons';
 import { Sheet } from '../../ui/Sheet';
 import { EmptyState } from '../../ui/States';
+import { StartersSheet } from './StartersSheet';
 import { TemplateEditor } from './TemplateEditor';
 import { useCreateExercise } from './useCreateExercise';
-
-const DAY_NAME = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
 interface Props {
   templates: WorkoutTemplate[];
@@ -29,6 +28,7 @@ type Dialog =
   | { kind: 'menu'; index: number }
   | { kind: 'share'; template: WorkoutTemplate }
   | { kind: 'import' }
+  | { kind: 'starters' }
   | null;
 
 export function TemplatesSection({ templates, history, onStart }: Props) {
@@ -86,9 +86,12 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
           <EmptyState
             icon={IconDumbbell}
             title="Crea tu primera rutina"
-            text="Ponle nombre, elige los ejercicios y la tendrás lista para empezar con un toque."
+            text="Coge una típica ya montada o hazla a tu gusto. La tendrás lista para empezar con un toque."
           >
-            <button className="btn btn-primary" onClick={() => setDialog({ kind: 'edit', template: null })}>
+            <button className="btn btn-primary" onClick={() => setDialog({ kind: 'starters' })}>
+              Ver rutinas típicas
+            </button>
+            <button className="btn" onClick={() => setDialog({ kind: 'edit', template: null })}>
               <IconPlus size={18} /> Crear rutina
             </button>
             <button className="btn btn-ghost" onClick={() => setDialog({ kind: 'import' })}>
@@ -99,15 +102,21 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
       ) : (
         <div className="section-head">
           <h2 className="section-title">Mis rutinas</h2>
-          <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'edit', template: null })}>
-            <IconPlus size={18} /> Nueva
-          </button>
+          <div className="row">
+            <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'starters' })}>
+              Típicas
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setDialog({ kind: 'edit', template: null })}>
+              <IconPlus size={18} /> Nueva
+            </button>
+          </div>
         </div>
       )}
 
       {templates.map((tpl, index) => {
         const last = lastDone.get(tpl.id);
-        const isToday = tpl.weekday === weekdayIndex(today);
+        const days = daysOf(tpl);
+        const isToday = days.includes(weekdayIndex(today));
         return (
           <section key={tpl.id} className="card template-card">
             <div className="head">
@@ -126,12 +135,10 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
               {tpl.exercises.map((e) => exerciseName(e.exerciseId) + (e.workSec === undefined ? '' : ` ${describeTarget(e)}`)).join(', ')}
             </p>
             <div className="row">
-              <button className="btn btn-primary grow" onClick={() => onStart(tpl)}>
+              <button className={`btn grow${isToday ? ' btn-primary' : ''}`} onClick={() => onStart(tpl)}>
                 Empezar
               </button>
-              {tpl.weekday !== undefined && (
-                <span className={`chip${isToday ? ' chip-accent' : ''}`}>{isToday ? 'Toca hoy' : DAY_NAME[tpl.weekday]}</span>
-              )}
+              {days.length > 0 && <span className={`chip${isToday ? ' chip-accent' : ''}`}>{isToday ? 'Toca hoy' : describeDays(days)}</span>}
             </div>
           </section>
         );
@@ -166,6 +173,7 @@ export function TemplatesSection({ templates, history, onStart }: Props) {
           onCreateExercise={createExercise}
         />
       )}
+      {dialog?.kind === 'starters' && <StartersSheet onClose={() => setDialog(null)} />}
       {dialog?.kind === 'share' && <ShareSheet template={dialog.template} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'import' && (
         <ImportSheet
@@ -211,7 +219,7 @@ function ShareSheet({ template, onClose }: { template: WorkoutTemplate; onClose:
       <p className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
         Manda este código a quien quieras. En su app: Entreno → Nueva → «Me han pasado un código». Cada uno se queda con su propia copia.
       </p>
-      <textarea className="input tiny" readOnly rows={5} value={code} onFocus={(e) => e.currentTarget.select()} />
+      <textarea className="input" readOnly rows={5} value={code} onFocus={(e) => e.currentTarget.select()} />
       <div className="grid-2" style={{ marginTop: 'var(--sp-3)' }}>
         <button className="btn btn-primary" onClick={copy}>
           Copiar

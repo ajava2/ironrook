@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { uid } from '../../core/id';
 import { defaultTarget, kindOf } from '../../core/sets';
-import { moveItem } from '../../core/templates';
+import { DAY_NAMES, dayFields, daysOf, moveItem } from '../../core/templates';
 import type { Exercise, TemplateExercise, WorkoutTemplate } from '../../core/types';
 import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import { DecimalInput } from '../../ui/DecimalInput';
@@ -11,7 +11,7 @@ import { Sheet } from '../../ui/Sheet';
 import { ExercisePicker } from './ExercisePicker';
 import './timer.css';
 
-const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+const DAY_LETTER = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 interface Props {
   /** Rutina a editar. Si es `null` se crea una nueva. */
@@ -98,7 +98,7 @@ function TimedFields({ row, workSec, patch }: { row: Row; workSec: number; patch
 
 export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCreateExercise }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [weekday, setWeekday] = useState<number | undefined>(initial?.weekday);
+  const [days, setDays] = useState(() => (initial ? daysOf(initial) : []));
   const [rows, setRows] = useState<Row[]>(() => (initial?.exercises ?? []).map((e) => ({ ...e, key: uid('row') })));
   const [picking, setPicking] = useState(false);
 
@@ -109,7 +109,7 @@ export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCr
   const build = (): WorkoutTemplate => ({
     id: initial?.id ?? newId,
     name: name.trim().slice(0, 60),
-    weekday,
+    ...dayFields(days),
     order: initial?.order,
     updatedAt: Date.now(),
     exercises: rows.map(({ key: _key, ...e }) => ({ ...e, repMax: Math.max(e.repMin, e.repMax) })),
@@ -132,21 +132,26 @@ export function TemplateEditor({ initial, newId, onSave, onImport, onClose, onCr
           />
         </label>
 
-        <label className="field">
-          Día (opcional)
-          <select
-            className="input"
-            value={weekday ?? ''}
-            onChange={(e) => setWeekday(e.target.value === '' ? undefined : Number(e.target.value))}
-          >
-            <option value="">Sin día fijo</option>
-            {DAYS.map((d, i) => (
-              <option key={d} value={i}>
-                {d}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="field">
+          Días (opcional)
+          <div className="day-picker" role="group" aria-label="Días de la semana">
+            {DAY_NAMES.map((name, i) => {
+              const on = days.includes(i);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={on}
+                  onClick={() => setDays((list) => (on ? list.filter((d) => d !== i) : [...list, i]))}
+                >
+                  {DAY_LETTER[i]}
+                </button>
+              );
+            })}
+          </div>
+          <span className="hint">Puedes marcar varios. Sin ninguno, la rutina no tiene día fijo.</span>
+        </div>
 
         <h2 className="section-title">Ejercicios</h2>
         {rows.length === 0 && <p className="small muted">Añade los que quieras, en el orden en que los haces. Luego podrás moverlos.</p>}

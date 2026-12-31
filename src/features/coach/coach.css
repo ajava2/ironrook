@@ -3,7 +3,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  min-height: calc(100dvh - var(--safe-t) - 60px - var(--nav-h) - var(--safe-b) - var(--sp-6) - var(--sp-1));
+  min-height: calc(100dvh - var(--safe-t) - var(--top-h) - var(--nav-total) - var(--sp-6) - var(--sp-1));
 }
 
 .chat {
@@ -35,6 +35,11 @@
   padding-left: 20px;
 }
 
+.bubble .plan-list {
+  margin: 0;
+  padding: 0;
+}
+
 .bubble.user {
   align-self: flex-end;
   background: var(--surface-3);
@@ -49,13 +54,21 @@
 
 .chat-input {
   position: sticky;
-  bottom: calc(var(--nav-h) + var(--safe-b));
+  bottom: var(--nav-total);
+  margin: auto calc(var(--sp-4) * -1) calc(var(--sp-6) * -1);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--bg);
+}
+
+.chat-input form {
   display: flex;
   align-items: flex-end;
   gap: var(--sp-2);
-  margin: auto calc(var(--sp-4) * -1) calc(var(--sp-6) * -1);
-  padding: var(--sp-2) var(--sp-4) var(--sp-3);
-  background: var(--bg);
+}
+
+.chat-input .choice-strip {
+  margin: 0 calc(var(--sp-4) * -1) var(--sp-2);
+  padding: 0 var(--sp-4);
 }
 
 .chat-input textarea {
@@ -88,4 +101,66 @@
   overflow-wrap: anywhere;
   font-size: var(--fs-xs);
   color: var(--muted);
+}
+
+.coach-status {
+  margin-bottom: calc(var(--sp-3) * -1);
+}
+
+.coach-hello {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.coach-hello .title {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.coach-starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.bubble-extra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.idea-btn {
+  justify-content: space-between;
+  padding: var(--sp-2) var(--sp-3);
+  text-align: left;
+}
+
+.idea-btn .accent {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.bubble.pending {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-right: var(--sp-1);
+}
+
+.bubble.pending .spinner {
+  flex: none;
+}
+
+.chat-error {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius);
+  background: var(--amber-dim);
+}
+
+.chat-error svg {
+  flex: none;
+  color: var(--amber);
 }

@@ -53,9 +53,16 @@
   --radius: 16px;
   --radius-sm: 12px;
   --tap: 44px;
-  --nav-h: 64px;
+  --nav-h: 56px;
+  --top-h: 60px;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  /*
+   * Hueco bajo los nombres de la barra. La zona segura del iPhone (34 px) ya deja aire de más sobre la raya de inicio, que
+   * solo ocupa los 13 px de abajo: sumarla entera dejaba un vacío feo.
+   */
+  --nav-pad: max(6px, calc(var(--safe-b) - 12px));
+  --nav-total: calc(var(--nav-h) + var(--nav-pad));
   --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
@@ -64,6 +71,20 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  /* Sin el zoom del doble toque, que en una app salta sin querer. */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Instalada tampoco se amplía con dos dedos: se quedaba la pantalla descolocada. En el navegador se puede seguir ampliando. */
+@media (display-mode: standalone) {
+  html {
+    touch-action: pan-x pan-y;
+  }
 }
 
 html,
@@ -117,7 +138,7 @@ button {
   max-width: 560px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding-bottom: calc(var(--nav-h) + var(--safe-b) + var(--sp-6));
+  padding-bottom: calc(var(--nav-total) + var(--sp-6));
 }
 
 .app-loading {
@@ -133,7 +154,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  height: calc(var(--safe-t) + 60px);
+  height: calc(var(--safe-t) + var(--top-h));
   padding: var(--safe-t) var(--sp-2) 0 var(--sp-4);
   background: var(--bg);
 }
@@ -175,12 +196,23 @@ button {
   right: 0;
   bottom: 0;
   z-index: 30;
-  height: calc(var(--nav-h) + var(--safe-b));
-  padding: 0 max(0px, calc(50vw - 280px)) var(--safe-b);
+  height: var(--nav-total);
+  padding: 0 max(0px, calc(50vw - 280px)) var(--nav-pad);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
+}
+
+/* Al rebotar la página o al irse el teclado, iOS puede enseñar un instante lo que hay debajo de la barra. */
+.bottom-nav::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 100px;
+  background: inherit;
 }
 
 .bottom-nav button {
@@ -382,6 +414,78 @@ button.list-row:active {
   border-color: var(--surface-3);
 }
 
+/* ---------- Tarjeta principal ---------- */
+
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-4);
+  border: 1px solid var(--accent-dim);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.26), rgba(16, 185, 129, 0.05) 70%), var(--surface);
+  text-align: left;
+}
+
+.hero .small {
+  color: var(--muted);
+}
+
+.hero > svg {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.hero-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-sm);
+}
+
+.plan-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.plan-list .faint {
+  flex: none;
+}
+
+.how summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--accent-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.how ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding-left: 20px;
+}
+
 /* ---------- Botones ---------- */
 
 .btn {
@@ -531,7 +635,12 @@ button.list-row:active {
   font-weight: 500;
 }
 
-.segmented button[aria-selected='true'] {
+.segmented.inset {
+  background: var(--surface-2);
+}
+
+.segmented button[aria-selected='true'],
+.segmented button[aria-pressed='true'] {
   background: var(--surface-3);
   color: var(--text);
   font-weight: 600;

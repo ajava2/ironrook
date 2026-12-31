@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCoachSystemPrompt, localDinnerAdvice, localProgress, localSwap, type CoachSnapshot } from '../../src/core/coach';
+import { buildCoachSystemPrompt, localDinnerAdvice, localProgress, localSwap, splitReply, topicOf, type CoachSnapshot } from '../../src/core/coach';
 import { EXERCISE_MAP } from '../../src/data/catalog';
 import { DEFAULT_FAVORITES, DEFAULT_PROFILE } from '../../src/data/defaults';
 import { generateDemo } from '../../src/data/demo';
@@ -61,5 +61,20 @@ describe('coach local', () => {
     const bag = localSwap('heavy_bag', EXERCISE_MAP);
     expect(bag).toMatch(/Manoplas|Sombra/);
     expect(bag).not.toContain('Estiramientos');
+  });
+});
+
+describe('entender la conversación', () => {
+  it('sabe de qué va la pregunta', () => {
+    const topics = ['¿Qué puedo comer con lo que tengo en la nevera?', '¿Qué ceno hoy?', 'Me molesta el hombro, ¿qué entreno?', 'Hoy no me apetece hacer pierna', 'tengo esta hora libre', '¿Cómo voy este mes?', '¿Cuántas series de pecho hago por semana?', '¿Es buena la creatina?'];
+    expect(topics.map(topicOf)).toEqual(['meal', 'meal', 'workout', 'workout', 'workout', 'progress', 'free', 'free']);
+  });
+  it('un bloque de comidas mal hecho no rompe la respuesta', () => {
+    expect(splitReply('Prueba esto.\n```comidas\n[{"name":')).toEqual({ text: 'Prueba esto.' });
+  });
+  it('a un menor nunca le propone un déficit', () => {
+    const s = snapshot();
+    s.profile = { ...s.profile, body: { sex: 'male', age: 16, activity: 'light', pace: 'lose' } };
+    expect(buildCoachSystemPrompt(s, EXERCISE_MAP)).toContain('nunca le propongas comer menos');
   });
 });

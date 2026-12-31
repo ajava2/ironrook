@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useConfirm } from './Confirm';
 import { IconX } from './icons';
+import { useBackToClose } from './useBackToClose';
 
 interface SheetProps {
   title: string;
@@ -36,6 +37,7 @@ export function Sheet({ title, onClose, children, dirty = false }: SheetProps) {
   // El efecto de montaje no puede depender de `requestClose`, que cambia en cada render.
   const closeRef = useRef(requestClose);
   closeRef.current = requestClose;
+  useBackToClose(() => void requestClose());
 
   useEffect(() => {
     const id = Symbol();

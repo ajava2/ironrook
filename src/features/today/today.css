@@ -1,0 +1,118 @@
+.slot-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 var(--sp-4);
+}
+
+.slot-title ~ .list-row {
+  border-top: 1px solid var(--border);
+}
+
+.step-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-3);
+}
+
+.step-mark.on {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.today-name {
+  font-size: var(--fs-lg);
+  margin: 2px 0 var(--sp-1);
+}
+
+button.card {
+  width: 100%;
+  text-align: left;
+}
+
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--faint);
+}
+
+.week .dot {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.week .today {
+  color: var(--text);
+}
+
+.week .today .dot {
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.week .on .dot {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.greeting {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hero.hero-col {
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--sp-6) var(--sp-4) var(--sp-4);
+}
+
+.hero-col .today-name {
+  font-size: var(--fs-xl);
+}
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+
+.quick-grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 88px;
+  padding: var(--sp-2) var(--sp-1);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.quick-grid svg {
+  color: var(--accent-text);
+}

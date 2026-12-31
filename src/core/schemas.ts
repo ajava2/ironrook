@@ -103,6 +103,15 @@ export const ProfileSchema = z.object({
   legDayBonusKcal: z.number().min(0).max(1500),
   legDaySetThreshold: z.number().int().min(1).max(60),
   restSec: z.number().int().min(15).max(600),
+  body: z
+    .object({
+      sex: z.enum(['male', 'female']),
+      age: z.number().int().min(14).max(100),
+      activity: z.enum(['low', 'light', 'medium', 'high']),
+      days: z.number().int().min(0).max(7).optional(),
+      pace: z.enum(['lose', 'keep', 'gain']),
+    })
+    .optional(),
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -117,13 +126,16 @@ const WorkoutBackupSchema = z.object({
   startedAt: z.number(),
   finishedAt: z.number().optional(),
   updatedAt: z.number(),
+  note: z.string().max(500).optional(),
   demo: z.boolean().optional(),
   exercises: z.array(
     z.object({
       exerciseId: z.string(),
       restSec: z.number(),
+      note: z.string().max(120).optional(),
       sets: z.array(
         z.object({
+          type: z.enum(['warmup', 'failure', 'drop']).optional(),
           weight: z.number().min(0),
           reps: z.number().int().min(0),
           done: z.boolean(),
@@ -149,6 +161,7 @@ export const TemplateSchema = z.object({
   name: z.string().trim().min(1).max(60),
   focus: z.enum(['legs', 'upper']).optional(),
   weekday: z.number().int().min(0).max(6).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   order: z.number().optional(),
   updatedAt: z.number().optional(),
   exercises: z
@@ -192,6 +205,7 @@ export const BackupSchema = z.object({
       id: z.string(),
       date: isoDate,
       time: z.string(),
+      slot: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).optional(),
       name: z.string(),
       source: z.enum(['quick', 'photo', 'barcode', 'label', 'text', 'manual']),
       items: z.array(MealItemBackupSchema),

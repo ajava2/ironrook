@@ -2,28 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatRelative } from '../../core/dates';
 import { fmtClock, fmtNum, plural } from '../../core/format';
 import { detectPR, estimate1RM } from '../../core/oneRepMax';
-import { createWorkout, finalizeWorkout, newWorkoutExercise, sessionStats } from '../../core/session';
+import { finalizeWorkout, newWorkoutExercise, sessionStats } from '../../core/session';
 import { defaultTarget, kindOf, timedTotals } from '../../core/sets';
 import { dailyTargets } from '../../core/targets';
 import { moveItem } from '../../core/templates';
-import type { Workout, WorkoutExercise, WorkoutSet, WorkoutTemplate } from '../../core/types';
-import { personalRecords, previousSets } from '../../core/volume';
+import type { Workout, WorkoutExercise, WorkoutSet } from '../../core/types';
+import { brokenRecords, personalRecords, previousSets } from '../../core/volume';
 import { EXERCISE_MAP, exerciseName } from '../../data/catalog';
 import { useAppData, useLoad } from '../../state/AppData';
 import { useRestTimer } from '../../state/RestTimer';
+import { useEngels } from '../../state/useEngels';
 import { useToday } from '../../state/useToday';
 import { ActionSheet } from '../../ui/ActionSheet';
 import { useConfirm } from '../../ui/Confirm';
 import { unlockAudio, vibrate } from '../../ui/feedback';
-import { IconCalendar, IconChevron, IconDown, IconDumbbell, IconPlus, IconSwap, IconTrash, IconUp } from '../../ui/icons';
+import { IconCalendar, IconChart, IconChevron, IconDown, IconDumbbell, IconPlus, IconSpark, IconSwap, IconTrash, IconUp } from '../../ui/icons';
 import { EmptyState, Skeleton } from '../../ui/States';
+import { DayPlanSheet } from './DayPlanSheet';
 import { ExerciseCard } from './ExerciseCard';
 import { ExercisePicker } from './ExercisePicker';
+import { ExerciseSheet } from './ExerciseSheet';
+import { FinishSheet, type Finished } from './FinishSheet';
 import { TemplatesSection } from './TemplatesSection';
 import { TimedCard } from './TimedCard';
 import { useCreateExercise } from './useCreateExercise';
 import { useNow } from './useNow';
-import { WorkoutDetailSheet, workoutSummary } from './WorkoutDetailSheet';
+import { useStartWorkout } from './useStartWorkout';
+import { WorkoutSheet } from './WorkoutSheet';
+import { workoutSummary } from './workoutSummary';
 import './workout.css';
 
 const NO_WORKOUTS: Workout[] = [];
@@ -31,12 +37,23 @@ const NO_SETS: WorkoutSet[] = [];
 const HISTORY_PAGE = 6;
 
 export function WorkoutView() {
-  const { repo } = useAppData();
+  const { repo, version, invalidate } = useAppData();
   const [active, setActive] = useState<Workout | null | undefined>(undefined);
+  const [finished, setFinished] = useState<Finished | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
+  // Con un entreno abierto manda lo que hay en pantalla: releerlo podría deshacer la última pulsación.
   useEffect(() => {
-    repo.getActiveWorkout().then((w) => setActive(w ?? null));
-  }, [repo]);
+    if (activeRef.current) return;
+    let alive = true;
+    void repo.getActiveWorkout().then((w) => {
+      if (alive) setActive((now) => now || (w ?? null));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [repo, version]);
 
   const update = useCallback(
     (w: Workout | null) => {
@@ -47,14 +64,24 @@ export function WorkoutView() {
   );
 
   if (active === undefined) return <Skeleton heights={[150, 150]} />;
-  return active ? <ActiveWorkout workout={active} onChange={update} /> : <WorkoutHome onStart={update} />;
+  return (
+    <>
+      {active ? <ActiveWorkout workout={active} onChange={update} onFinished={setFinished} /> : <WorkoutHome />}
+      {finished && (
+        <FinishSheet
+          finished={finished}
+          onClose={() => setFinished(null)}
+          onNote={(note) => void repo.saveWorkout({ ...finished.workout, note, updatedAt: Date.now() }).then(invalidate)}
+        />
+      )}
+    </>
+  );
 }
 
 /* ------------------------------------------------------------------ */
 
-function WorkoutHome({ onStart }: { onStart: (w: Workout) => void }) {
-  const { repo, invalidate, toast } = useAppData();
-  const confirm = useConfirm();
+function WorkoutHome() {
+  const start = useStartWorkout();
   const today = useToday();
   const data = useLoad(async (r) => {
     const [history, templates] = await Promise.all([r.allWorkouts(), r.allTemplates()]);
@@ -62,37 +89,28 @@ function WorkoutHome({ onStart }: { onStart: (w: Workout) => void }) {
   }, []);
   const [limit, setLimit] = useState(HISTORY_PAGE);
   const [detail, setDetail] = useState<Workout | null>(null);
+  const [planning, setPlanning] = useState(false);
   const recent = useMemo(() => [...(data?.history ?? [])].reverse(), [data]);
 
   if (!data) return <Skeleton heights={[150, 150, 48]} />;
 
-  const start = (tpl?: WorkoutTemplate) => {
-    unlockAudio();
-    onStart(createWorkout(tpl, data.history, today));
-  };
-
-  const remove = async (w: Workout) => {
-    const ok = await confirm({
-      title: '¿Borrar este entreno?',
-      text: `${w.name}, ${formatRelative(w.date, today)}. Desaparecerá también de tu progreso.`,
-      confirmLabel: 'Borrar',
-      danger: true,
-    });
-    if (!ok) return;
-    await repo.deleteWorkout(w.id);
-    setDetail(null);
-    invalidate();
-    toast('Entreno borrado', 'info', {
-      label: 'Deshacer',
-      run: () => void repo.saveWorkout(w).then(invalidate),
-    });
-  };
-
   return (
     <>
-      <TemplatesSection templates={data.templates} history={data.history} onStart={start} />
+      <button className="hero" onClick={() => setPlanning(true)}>
+        <span className="hero-icon">
+          <IconSpark size={24} />
+        </span>
+        <span className="grow">
+          <span className="title">¿Qué entreno hoy?</span>
+          <br />
+          <span className="small">Dime cuánto tiempo tienes, qué te molesta o qué no te apetece, y te lo monto</span>
+        </span>
+        <IconChevron size={20} />
+      </button>
 
-      <button className="btn btn-block" onClick={() => start()}>
+      <TemplatesSection templates={data.templates} history={data.history} onStart={(tpl) => void start(tpl)} />
+
+      <button className="btn btn-block" onClick={() => void start()}>
         <IconDumbbell size={20} /> Entrenar sin rutina
       </button>
 
@@ -133,7 +151,8 @@ function WorkoutHome({ onStart }: { onStart: (w: Workout) => void }) {
         </button>
       )}
 
-      {detail && <WorkoutDetailSheet workout={detail} onDelete={() => void remove(detail)} onClose={() => setDetail(null)} />}
+      {detail && <WorkoutSheet workout={detail} onClose={() => setDetail(null)} />}
+      {planning && <DayPlanSheet onClose={() => setPlanning(false)} />}
     </>
   );
 }
@@ -143,6 +162,7 @@ function WorkoutHome({ onStart }: { onStart: (w: Workout) => void }) {
 interface ActiveProps {
   workout: Workout;
   onChange: (w: Workout | null) => void;
+  onFinished: (f: Finished) => void;
 }
 
 /** Aparte para que el segundero solo se redibuje a sí mismo, no todas las tarjetas. */
@@ -151,14 +171,16 @@ function Elapsed({ since }: { since: number }) {
   return <strong className="num">{fmtClock((now - since) / 1000)}</strong>;
 }
 
-function ActiveWorkout({ workout, onChange }: ActiveProps) {
+function ActiveWorkout({ workout, onChange, onFinished }: ActiveProps) {
   const { repo, profile, invalidate, toast } = useAppData();
   const confirm = useConfirm();
   const timer = useRestTimer();
+  const { workoutFinished } = useEngels();
   const createExercise = useCreateExercise();
   const history = useLoad((r) => r.allWorkouts(), []) ?? NO_WORKOUTS;
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'swap'; index: number } | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const records = useMemo(() => personalRecords(history.filter((w) => w.id !== workout.id)), [history, workout.id]);
   const exerciseIds = workout.exercises.map((e) => e.exerciseId).join('|');
@@ -324,9 +346,12 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
     await repo.saveWorkout(final);
     close();
     invalidate();
+    // Sin esperar: el entreno ya está guardado, conteste Engels o no.
+    void workoutFinished(final.id).then((r) => {
+      if (r?.error) toast('Engels no ha recibido el resumen. Se reintentará solo.', 'warn');
+    });
     const d = dailyTargets(profile, await repo.workoutsOn(final.date), EXERCISE_MAP);
-    toast(`Entreno guardado · ${workoutSummary(final)}`, 'success');
-    if (d.bonusKcal > 0) toast(`Pierna intensa: hoy tu objetivo sube ${d.bonusKcal} kcal`, 'info');
+    onFinished({ workout: final, records: brokenRecords(final, records), bonusKcal: d.bonusKcal });
   };
 
   const menuExercise = menu !== null ? workout.exercises[menu] : undefined;
@@ -376,6 +401,7 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
             key={key}
             {...common}
             record={records.get(ex.exerciseId)}
+            onInfo={setInfo}
             onUpdateSet={updateSet}
             onToggleSet={toggleSet}
             onAddSet={addSet}
@@ -399,6 +425,7 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
           title={exerciseName(menuExercise.exerciseId)}
           onClose={() => setMenu(null)}
           actions={[
+            { label: 'Historial y récords', icon: IconChart, run: () => setInfo(menuExercise.exerciseId) },
             { label: 'Cambiar por otro', icon: IconSwap, run: () => setPicker({ mode: 'swap', index: menu }) },
             {
               label: 'Subir',
@@ -416,6 +443,8 @@ function ActiveWorkout({ workout, onChange }: ActiveProps) {
           ]}
         />
       )}
+
+      {info && <ExerciseSheet id={info} onClose={() => setInfo(null)} />}
 
       {picker && (
         <ExercisePicker

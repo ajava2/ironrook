@@ -2,7 +2,7 @@ import { parseFoodText } from '../core/foodText';
 import { extractJson, FoodAnalysisSchema, NutritionLabelSchema, type FoodAnalysis, type NutritionLabel } from '../core/schemas';
 import { BUILTIN_FOODS } from '../data/foodDb';
 import { builtinItem } from '../data/defaults';
-import type { AIClient, AIImage } from './ai';
+import { AIError, type AICallOptions, type AIClient, type AIImage } from './ai';
 
 const SYSTEM = `Eres un nutricionista deportivo que estima raciones de comida española.
 Responde SOLO con JSON válido, sin texto adicional. Usa números (no strings) y gramos enteros.
@@ -14,25 +14,36 @@ export interface AnalysisResult extends FoodAnalysis {
   simulated: boolean;
 }
 
-async function askJson<T>(client: AIClient, schema: { parse: (v: unknown) => T }, prompt: string, image?: AIImage): Promise<T> {
-  const raw = await client.json(SYSTEM, prompt, image);
-  return schema.parse(extractJson(raw));
+async function askJson<T>(client: AIClient, schema: { parse: (v: unknown) => T }, prompt: string, image?: AIImage, opts?: AICallOptions): Promise<T> {
+  const raw = await client.json(SYSTEM, prompt, image, opts);
+  try {
+    return schema.parse(extractJson(raw));
+  } catch {
+    throw new AIError('La IA ha contestado algo que no entiendo. Vuelve a probar.', 'other');
+  }
 }
 
-export async function analyzeMealPhoto(client: AIClient | null, image: AIImage): Promise<AnalysisResult> {
+export async function analyzeMealPhoto(client: AIClient | null, image: AIImage, opts?: AICallOptions): Promise<AnalysisResult> {
   if (!client) return { ...simulatedPlate(image), simulated: true };
   const prompt = `Identifica cada ingrediente visible en la foto del plato y estima los gramos a ojo usando como referencia el tamaño del plato, cubiertos o manos. Incluye aceite o salsas si se aprecian. Devuelve exactamente esta forma: ${ANALYSIS_SHAPE}`;
-  return { ...(await askJson(client, FoodAnalysisSchema, prompt, image)), simulated: false };
+  return { ...(await askJson(client, FoodAnalysisSchema, prompt, image, opts)), simulated: false };
 }
 
 export async function parseMealDescription(client: AIClient | null, text: string): Promise<AnalysisResult & { unmatched: string[] }> {
+  const local = parseFoodText(text, BUILTIN_FOODS);
+  const fromLocal = { name: text.slice(0, 60), items: local.items, unmatched: local.unmatched, simulated: true };
   if (!client) {
-    const local = parseFoodText(text, BUILTIN_FOODS);
     if (local.items.length === 0) throw new Error('No reconozco ningún alimento. Prueba "150g de pollo y 200g de arroz" o configura la IA en Ajustes.');
-    return { name: text.slice(0, 60), items: local.items, unmatched: local.unmatched, simulated: true };
+    return fromLocal;
   }
   const prompt = `Desglosa esta comida en ingredientes con gramos y macros. Si no se indican cantidades, usa raciones típicas españolas. Texto: "${text}". Devuelve exactamente esta forma: ${ANALYSIS_SHAPE}`;
-  return { ...(await askJson(client, FoodAnalysisSchema, prompt)), simulated: false, unmatched: [] };
+  try {
+    return { ...(await askJson(client, FoodAnalysisSchema, prompt)), simulated: false, unmatched: [] };
+  } catch (e) {
+    // Con la IA caída, mejor las cuentas de la propia app que nada.
+    if (local.items.length === 0) throw e;
+    return { ...fromLocal, notes: `${e instanceof Error ? e.message : String(e)} Mientras, lo he calculado con la lista de la app: revisa los gramos.` };
+  }
 }
 
 export async function readNutritionLabel(client: AIClient | null, image: AIImage): Promise<NutritionLabel & { simulated: boolean }> {

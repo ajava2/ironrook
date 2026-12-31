@@ -1,4 +1,5 @@
-import { AIError, postJson, type AIClient, type AIImage, type AIMessage } from './types';
+import { askModels, LOCAL_LIMITS } from './request';
+import { AIError, type AICallOptions, type AIClient, type AIImage, type AIMessage } from './types';
 
 interface OllamaChat {
   message?: { content?: string };
@@ -19,28 +20,41 @@ export class OllamaClient implements AIClient {
     this.label = `Ollama · ${model}`;
   }
 
-  private async call(body: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
-    const data = (await postJson(`${this.baseUrl.replace(/\/$/, '')}/api/chat`, { stream: false, ...body }, {}, signal)) as OllamaChat;
-    const text = data.message?.content ?? '';
-    if (!text) throw new AIError('Ollama devolvió una respuesta vacía');
-    return text;
+  private call(model: string, body: Record<string, unknown>, opts?: AICallOptions): Promise<string> {
+    return askModels(
+      [model],
+      () => ({
+        service: 'Ollama',
+        model,
+        url: `${this.baseUrl.replace(/\/$/, '')}/api/chat`,
+        headers: {},
+        body: { stream: false, model, ...body },
+      }),
+      (data) => {
+        const text = (data as OllamaChat).message?.content ?? '';
+        if (!text) throw new AIError('Ollama ha devuelto una respuesta vacía. Vuelve a probar.', 'empty');
+        return text;
+      },
+      LOCAL_LIMITS,
+      opts,
+    );
   }
 
-  chat(messages: AIMessage[], signal?: AbortSignal): Promise<string> {
-    return this.call({ model: this.model, messages }, signal);
+  chat(messages: AIMessage[], opts?: AICallOptions): Promise<string> {
+    return this.call(this.model, { messages }, opts);
   }
 
-  json(system: string, prompt: string, image?: AIImage, signal?: AbortSignal): Promise<string> {
+  json(system: string, prompt: string, image?: AIImage, opts?: AICallOptions): Promise<string> {
     return this.call(
+      image ? this.visionModel : this.model,
       {
-        model: image ? this.visionModel : this.model,
         format: 'json',
         messages: [
           { role: 'system', content: system },
           { role: 'user', content: prompt, ...(image ? { images: [image.base64] } : {}) },
         ],
       },
-      signal,
+      opts,
     );
   }
 }

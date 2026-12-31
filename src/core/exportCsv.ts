@@ -1,5 +1,6 @@
 import { toCSV } from './csv';
 import { estimate1RM, isLogged } from './oneRepMax';
+import { SET_TYPES } from './sets';
 import type { BodyWeight, MealEntry, Workout } from './types';
 import type { Catalog } from './volume';
 
@@ -31,6 +32,7 @@ export function setsToCSV(workouts: readonly Workout[], catalog: Catalog): strin
         ex.sets.filter(isLogged).map((s, i) => ({ w, ex, s, n: i + 1 })),
       ),
     );
+  const typed = rows.some((r) => r.s.type);
   const timed = rows.some((r) => r.s.seconds || r.s.distanceKm);
   return toCSV(rows, [
     { header: 'fecha', value: (r) => r.w.date },
@@ -41,6 +43,7 @@ export function setsToCSV(workouts: readonly Workout[], catalog: Catalog): strin
     { header: 'reps', value: (r) => r.s.reps },
     { header: 'e1rm_kg', value: (r) => estimate1RM(r.s) },
     { header: 'volumen_kg', value: (r) => r.s.weight * r.s.reps },
+    ...(typed ? [{ header: 'tipo', value: (r: (typeof rows)[number]) => (r.s.type ? SET_TYPES[r.s.type].label : 'Normal') }] : []),
     ...(timed
       ? [
           { header: 'duracion_s', value: (r: (typeof rows)[number]) => r.s.seconds },
